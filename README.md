@@ -57,17 +57,17 @@
   <table>
     <tr>
       <td align="center" width="33%">
-        <img src="https://snitify.snitrix.in/assets/screen-player-DvMu5_9e.jpg" alt="Now Playing Player" width="100%" />
+        <img src="https://snitify.snitrix.in/assets/screen-player.jpg" alt="Now Playing Player" width="100%" />
         <br />
         <sub><b>Now Playing Player</b></sub>
       </td>
       <td align="center" width="33%">
-        <img src="https://snitify.snitrix.in/assets/screen-library-CPrbN5XC.jpg" alt="Library & Downloads" width="100%" />
+        <img src="https://snitify.snitrix.in/assets/screen-library.jpg" alt="Library & Downloads" width="100%" />
         <br />
         <sub><b>Library & Downloads</b></sub>
       </td>
       <td align="center" width="33%">
-        <img src="https://snitify.snitrix.in/assets/screen-playlists-chaKESLG.jpg" alt="Playlists & Discovery" width="100%" />
+        <img src="https://snitify.snitrix.in/assets/screen-playlists.jpg" alt="Playlists & Discovery" width="100%" />
         <br />
         <sub><b>Playlists & Discovery</b></sub>
       </td>
