@@ -1,7 +1,9 @@
 package com.snitrix.snitify.ui.screens
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -10,10 +12,13 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +26,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,15 +72,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import com.snitrix.snitify.ui.theme.CircularSp
+import com.snitrix.snitify.ui.theme.SpotifyPlaylistDefaultTop
+import com.snitrix.snitify.utils.rememberDominantColor
+import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -89,12 +104,20 @@ import com.snitrix.snitify.playback.DownloadStatus
 import com.snitrix.snitify.ui.component.DownloadProgressWidget
 import com.snitrix.snitify.ui.component.PlaylistCollageCover
 import com.snitrix.snitify.ui.component.RowVisualizer
+import com.snitrix.snitify.ui.component.SpotifyAsyncImage
 import com.snitrix.snitify.ui.component.TrackListSkeleton
 import com.snitrix.snitify.ui.theme.BackgroundBlack
 import com.snitrix.snitify.ui.theme.DividerColor
 import com.snitrix.snitify.ui.theme.GlassBorder
 import com.snitrix.snitify.ui.theme.GlassSurface
 import com.snitrix.snitify.ui.theme.LocalAppThemeColors
+import com.snitrix.snitify.ui.component.player.PlayerOptionsMenuBottomSheet
+import com.snitrix.snitify.ui.component.playlist.SaveToPlaylistBottomSheet
+import com.snitrix.snitify.ui.theme.SpotifyBlack
+import com.snitrix.snitify.ui.theme.SpotifyBorderGrey
+import com.snitrix.snitify.ui.theme.SpotifyCardGrey
+import com.snitrix.snitify.ui.theme.SpotifyGreen
+import com.snitrix.snitify.ui.theme.SpotifyTextSubdued
 import com.snitrix.snitify.ui.theme.TextPrimary
 import com.snitrix.snitify.ui.theme.TextSecondary
 import com.snitrix.snitify.ui.viewmodel.MusicViewModel
@@ -121,9 +144,32 @@ fun PlaylistDetailsScreen(
     var songToDeleteDownload by remember { mutableStateOf<Song?>(null) }
     var songToRemoveFromPlaylist by remember { mutableStateOf<Song?>(null) }
     var selectedSongForBottomSheet by remember { mutableStateOf<Song?>(null) }
+    var songForAddToPlaylist by remember { mutableStateOf<Song?>(null) }
 
     var searchQuery by remember { mutableStateOf("") }
-    var showSearchModal by remember { mutableStateOf(false) }
+    var isSearchInListActive by remember { mutableStateOf(false) }
+    val searchFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(isSearchInListActive) {
+        if (isSearchInListActive) {
+            delay(100)
+            searchFocusRequester.requestFocus()
+            keyboardController?.show()
+        } else {
+            keyboardController?.hide()
+        }
+    }
+
+    BackHandler(enabled = isSearchInListActive) {
+        keyboardController?.hide()
+        if (searchQuery.isNotEmpty()) {
+            searchQuery = ""
+        } else {
+            isSearchInListActive = false
+        }
+    }
+
     var showGlobalOnlineSearch by remember { mutableStateOf(false) }
     var showAddSourcePicker by remember { mutableStateOf(false) }
     var showDevicePicker by remember { mutableStateOf(false) }
@@ -226,8 +272,14 @@ fun PlaylistDetailsScreen(
         label = "shimmerAlpha"
     )
 
+    val playlistCoverModel = currentPlaylist.logoPath
+        ?: songs.firstOrNull { it.coverUrl.isNotBlank() && it.coverUrl != "defaultthumbnail" && it.coverUrl != "null" }?.finalCover
+    val extractedDominantColor = rememberDominantColor(playlistCoverModel)
+    val dominantColor = if (playlistCoverModel == null) SpotifyPlaylistDefaultTop else extractedDominantColor
+    val animatedTopColor by animateColorAsState(targetValue = dominantColor, label = "playlist_accent")
+
     val topGradient = Brush.verticalGradient(
-        colors = listOf(appColors.gradientTop, appColors.gradientMid, appColors.background),
+        colors = listOf(animatedTopColor.copy(alpha = 0.85f), animatedTopColor.copy(alpha = 0.35f), SpotifyBlack),
         startY = 0f,
         endY = 450f
     )
@@ -257,7 +309,7 @@ fun PlaylistDetailsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(appColors.background)
+            .background(SpotifyBlack)
     ) {
         Box(
             modifier = Modifier
@@ -266,76 +318,144 @@ fun PlaylistDetailsScreen(
                 .background(topGradient)
         )
 
-        // Sticky Top App Bar Toolbar — hidden when any search overlay is active
-        if (!showGlobalOnlineSearch && !showSearchModal) {
+        // Sticky Top App Bar Toolbar — hidden when global online search overlay is active
+        if (!showGlobalOnlineSearch) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .zIndex(10f)
-                    .background(BackgroundBlack.copy(alpha = toolbarAlpha))
+                    .background(
+                        if (isSearchInListActive || collapseFraction > 0.6f) BackgroundBlack.copy(alpha = if (isSearchInListActive) 0.95f else (collapseFraction - 0.6f) * 2.5f)
+                        else BackgroundBlack.copy(alpha = toolbarAlpha)
+                    )
                     .statusBarsPadding()
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_back),
-                            contentDescription = "Back",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
+                if (isSearchInListActive) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = {
+                            keyboardController?.hide()
+                            if (searchQuery.isNotEmpty()) {
+                                searchQuery = ""
+                            }
+                            isSearchInListActive = false
+                        }) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_back),
+                                contentDescription = "Back",
+                                tint = TextPrimary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
 
-                    Spacer(modifier = Modifier.width(4.dp))
-
-                    if (collapseFraction > 0.4f) {
-                        Text(
-                            text = currentPlaylist.name,
-                            color = TextPrimary,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontFamily = CircularSp,
+                                fontWeight = FontWeight.Normal
+                            ),
+                            cursorBrush = SolidColor(Color(0xFF1DB954)),
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(start = 8.dp)
-                        )
-                    } else if (songs.isNotEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(38.dp)
-                                .clip(CircleShape)
-                                .background(BackgroundBlack.copy(alpha = 0.5f))
-                                .border(1.dp, GlassBorder, CircleShape)
-                                .clickable {
-                                    showGlobalOnlineSearch = false
-                                    showSearchModal = true
+                                .padding(horizontal = 8.dp)
+                                .focusRequester(searchFocusRequester),
+                            decorationBox = { innerTextField ->
+                                Box(contentAlignment = Alignment.CenterStart) {
+                                    if (searchQuery.isEmpty()) {
+                                        Text(
+                                            text = "Find in playlist",
+                                            color = Color(0xFFA7A7A7),
+                                            fontSize = 16.sp,
+                                            fontFamily = CircularSp
+                                        )
+                                    }
+                                    innerTextField()
                                 }
-                                .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            }
+                        )
+
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
                                 Icon(
-                                    painter = painterResource(id = R.drawable.ic_search),
-                                    contentDescription = "Search",
+                                    painter = painterResource(id = R.drawable.ic_close),
+                                    contentDescription = "Clear",
                                     tint = TextSecondary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Search songs",
-                                    color = TextSecondary,
-                                    fontSize = 13.sp
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.width(52.dp))
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_back),
+                                contentDescription = "Back",
+                                tint = TextPrimary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(4.dp))
+
+                        if (collapseFraction > 0.4f) {
+                            Text(
+                                text = currentPlaylist.name,
+                                color = TextPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 8.dp)
+                            )
+                        } else if (songs.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .clip(CircleShape)
+                                    .background(BackgroundBlack.copy(alpha = 0.5f))
+                                    .border(1.dp, GlassBorder, CircleShape)
+                                    .clickable {
+                                        isSearchInListActive = true
+                                    }
+                                    .padding(horizontal = 14.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_search),
+                                        contentDescription = "Search",
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Search in ${currentPlaylist.name}",
+                                        color = TextSecondary,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(52.dp))
+                        }
                     }
                 }
             }
@@ -355,121 +475,133 @@ fun PlaylistDetailsScreen(
                     .padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(bottom = 160.dp)
             ) {
-                // Item 0: Hero Artwork & Playlist Title & Action Bar
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        // 4-Song Collage Cover Artwork
-                        Box(
-                            modifier = Modifier
-                                .graphicsLayer {
-                                    translationY = animatedTranslateY
-                                    alpha = animatedOpacity
-                                }
-                                .size(animatedArtworkSize)
-                                .clip(RoundedCornerShape(animatedCornerRadius))
-                                .border(1.dp, GlassBorder, RoundedCornerShape(animatedCornerRadius)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            PlaylistCollageCover(
-                                logoPath = currentPlaylist.logoPath,
-                                songs = songs,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Text(
-                            text = currentPlaylist.name,
-                            color = TextPrimary,
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Start,
+                // Item 0: Hero Artwork & Playlist Title & Action Bar (Hidden when searching in list)
+                if (!isSearchInListActive) {
+                    item {
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .graphicsLayer {
-                                    translationY = animatedTranslateY * 0.5f
-                                    alpha = lerp(1.0f, 0.0f, collapseFraction * 1.2f).coerceIn(0f, 1f)
-                                }
-                                .padding(horizontal = 4.dp)
-                        )
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // Action Bar: Share | Options 3-Dots | Shuffle | Floating Green Play/Pause
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            IconButton(onClick = {
-                                Toast.makeText(context, "Share link copied", Toast.LENGTH_SHORT).show()
-                            }) {
-                                Icon(
-                                    imageVector = Icons.Default.Share,
-                                    contentDescription = "Share",
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-
-                            IconButton(onClick = { showPlaylistOptionsBottomSheet = true }) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_more_vertical),
-                                    contentDescription = "Options",
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.weight(1f))
-
-                            IconButton(onClick = {
-                                if (songs.isNotEmpty()) {
-                                    val shuffled = songs.shuffled()
-                                    viewModel.playSongFromList(shuffled.first(), shuffled)
-                                }
-                            }) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_shuffle),
-                                    contentDescription = "Shuffle",
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(8.dp))
-
+                            // 4-Song Collage Cover Artwork
                             Box(
                                 modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(CircleShape)
-                                    .background(appColors.primaryAccent)
-                                    .clickable {
-                                        val isCurrentTrackInPlaylist = songs.any { it.id == currentTrack?.id }
-                                        if (isCurrentTrackInPlaylist) {
-                                            viewModel.togglePlay()
-                                        } else if (filteredSongs.isNotEmpty()) {
-                                            viewModel.playSongFromList(filteredSongs.first(), filteredSongs)
-                                        }
-                                    },
+                                    .graphicsLayer {
+                                        translationY = animatedTranslateY
+                                        alpha = animatedOpacity
+                                    }
+                                    .size(animatedArtworkSize)
+                                    .clip(RoundedCornerShape(animatedCornerRadius))
+                                    .border(1.dp, GlassBorder, RoundedCornerShape(animatedCornerRadius)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    painter = painterResource(id = if (isPlaylistPlaying) R.drawable.ic_pause else R.drawable.ic_play),
-                                    contentDescription = if (isPlaylistPlaying) "Pause" else "Play",
-                                    tint = Color.White,
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .padding(start = if (isPlaylistPlaying) 0.dp else 3.dp)
+                                PlaylistCollageCover(
+                                    logoPath = currentPlaylist.logoPath,
+                                    songs = songs,
+                                    modifier = Modifier.fillMaxSize()
                                 )
                             }
-                        }
 
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            Text(
+                                text = currentPlaylist.name,
+                                color = TextPrimary,
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Start,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        translationY = animatedTranslateY * 0.5f
+                                        alpha = lerp(1.0f, 0.0f, collapseFraction * 1.2f).coerceIn(0f, 1f)
+                                    }
+                                    .padding(horizontal = 4.dp)
+                            )
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            // Action Bar: Share | Options 3-Dots | Shuffle | Floating Green Play/Pause
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = {
+                                    Toast.makeText(context, "Share link copied", Toast.LENGTH_SHORT).show()
+                                }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Share,
+                                        contentDescription = "Share",
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+
+                                IconButton(onClick = { showPlaylistOptionsBottomSheet = true }) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.encore_icon_more_android_24),
+                                        contentDescription = "Options",
+                                        tint = SpotifyTextSubdued,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.weight(1f))
+
+                                IconButton(onClick = {
+                                    if (songs.isNotEmpty()) {
+                                        val shuffled = songs.shuffled()
+                                        viewModel.playSongFromList(
+                                            shuffled.first(),
+                                            shuffled,
+                                            sourceHeader = "PLAYING FROM PLAYLIST",
+                                            sourceTitle = currentPlaylist.name
+                                        )
+                                    }
+                                }) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.encore_icon_shuffle_24),
+                                        contentDescription = "Shuffle",
+                                        tint = SpotifyTextSubdued,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(CircleShape)
+                                        .background(SpotifyGreen)
+                                        .clickable {
+                                            val isCurrentTrackInPlaylist = songs.any { it.id == currentTrack?.id }
+                                            if (isCurrentTrackInPlaylist) {
+                                                viewModel.togglePlay()
+                                            } else if (filteredSongs.isNotEmpty()) {
+                                                viewModel.playSongFromList(
+                                                    filteredSongs.first(),
+                                                    filteredSongs,
+                                                    sourceHeader = "PLAYING FROM PLAYLIST",
+                                                    sourceTitle = currentPlaylist.name
+                                                )
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = if (isPlaylistPlaying) R.drawable.encore_icon_pause_24 else R.drawable.encore_icon_play_24),
+                                        contentDescription = if (isPlaylistPlaying) "Pause" else "Play",
+                                        tint = Color.Black,
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .padding(start = if (isPlaylistPlaying) 0.dp else 2.dp)
+                                    )
+                                }
+                            }
+
+                        }
                     }
                 }
 
@@ -491,7 +623,6 @@ fun PlaylistDetailsScreen(
                         ) {
                             Button(
                                 onClick = {
-                                    showSearchModal = false
                                     showGlobalOnlineSearch = true
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = appColors.primaryAccent)
@@ -547,9 +678,19 @@ fun PlaylistDetailsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        viewModel.playSongFromList(song, searchFilteredSongs)
-                                    }
+                                    .combinedClickable(
+                                        onClick = {
+                                            viewModel.playSongFromList(
+                                                song,
+                                                searchFilteredSongs,
+                                                sourceHeader = "PLAYING FROM PLAYLIST",
+                                                sourceTitle = currentPlaylist.name
+                                            )
+                                        },
+                                        onLongClick = {
+                                            selectedSongForBottomSheet = song
+                                        }
+                                    )
                                     .padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -558,52 +699,34 @@ fun PlaylistDetailsScreen(
                                         .size(52.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(Color(0xFF262626))
-                                        .clickable {
-                                            if (isCurrentTrack) {
-                                                viewModel.togglePlay()
-                                            } else {
-                                                viewModel.playSongFromList(song, searchFilteredSongs)
+                                        .combinedClickable(
+                                            onClick = {
+                                                if (isCurrentTrack) {
+                                                    viewModel.togglePlay()
+                                                } else {
+                                                    viewModel.playSongFromList(
+                                                        song,
+                                                        searchFilteredSongs,
+                                                        sourceHeader = "PLAYING FROM PLAYLIST",
+                                                        sourceTitle = currentPlaylist.name
+                                                    )
+                                                }
+                                            },
+                                            onLongClick = {
+                                                selectedSongForBottomSheet = song
                                             }
-                                        },
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    val isSongUnresolved = song.coverUrl.isBlank() ||
-                                            song.coverUrl == "defaultthumbnail" ||
-                                            song.coverUrl == "null" ||
-                                            song.id.startsWith("import") ||
-                                            song.id.contains("spotify")
 
-                                    if (isSongUnresolved) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(Color(0xFF333333).copy(alpha = shimmerAlpha))
-                                        )
-                                    } else {
-                                        SubcomposeAsyncImage(
-                                            model = song.finalCover,
-                                            contentDescription = song.title,
-                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                            loading = {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .background(Color(0xFF333333).copy(alpha = shimmerAlpha))
-                                                )
-                                            },
-                                            success = {
-                                                SubcomposeAsyncImageContent()
-                                            },
-                                            error = {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .background(Color(0xFF333333).copy(alpha = shimmerAlpha))
-                                                )
-                                            },
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
+                                    SpotifyAsyncImage(
+                                        model = song.finalCover,
+                                        contentDescription = song.title,
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                        shape = RoundedCornerShape(4.dp),
+                                        fallbackIconRes = R.drawable.encore_icon_track_24,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
 
                                     if (dlProgress != null && (dlProgress.status == DownloadStatus.DOWNLOADING || dlProgress.status == DownloadStatus.PENDING)) {
                                         com.snitrix.snitify.ui.component.DownloadThumbnailOverlay(progressPercent = dlProgress.percent)
@@ -667,9 +790,9 @@ fun PlaylistDetailsScreen(
 
                                 IconButton(onClick = { selectedSongForBottomSheet = song }) {
                                     Icon(
-                                        painter = painterResource(id = R.drawable.ic_more_vertical),
+                                        painter = painterResource(id = R.drawable.encore_icon_more_android_24),
                                         contentDescription = "Song Options",
-                                        tint = TextSecondary,
+                                        tint = SpotifyTextSubdued,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -759,7 +882,7 @@ fun PlaylistDetailsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Share,
+                            painter = painterResource(id = R.drawable.encore_icon_share_android_24),
                             contentDescription = null,
                             tint = TextPrimary,
                             modifier = Modifier.size(22.dp)
@@ -773,14 +896,13 @@ fun PlaylistDetailsScreen(
                             .fillMaxWidth()
                             .clickable {
                                 showPlaylistOptionsBottomSheet = false
-                                showSearchModal = false
                                 showGlobalOnlineSearch = true
                             }
                             .padding(vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            painter = painterResource(id = R.drawable.ic_plus),
+                            painter = painterResource(id = R.drawable.encore_icon_plus_24),
                             contentDescription = null,
                             tint = TextPrimary,
                             modifier = Modifier.size(22.dp)
@@ -800,7 +922,7 @@ fun PlaylistDetailsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Edit,
+                            painter = painterResource(id = R.drawable.encore_icon_edit_24),
                             contentDescription = null,
                             tint = TextPrimary,
                             modifier = Modifier.size(22.dp)
@@ -820,7 +942,7 @@ fun PlaylistDetailsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            painter = painterResource(id = R.drawable.ic_menu),
+                            painter = painterResource(id = R.drawable.encore_icon_sort_by_16),
                             contentDescription = null,
                             tint = TextPrimary,
                             modifier = Modifier.size(22.dp)
@@ -844,11 +966,11 @@ fun PlaylistDetailsScreen(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_delete),
                             contentDescription = null,
-                            tint = Color(0xFFFF5252),
+                            tint = Color.White,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(18.dp))
-                        Text("Delete playlist", color = Color(0xFFFF5252), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                        Text("Delete playlist", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                     }
 
                     Spacer(modifier = Modifier.height(24.dp))
@@ -856,242 +978,31 @@ fun PlaylistDetailsScreen(
             }
         }
 
-        // Dedicated Song 3-Dot Options Bottom Sheet Menu
+        // Spotify 3-Dot Options Bottom Sheet Menu using PlayerOptionsMenuBottomSheet & SaveToPlaylistBottomSheet
         if (selectedSongForBottomSheet != null) {
-            val targetSong = selectedSongForBottomSheet!!
-            ModalBottomSheet(
-                onDismissRequest = { selectedSongForBottomSheet = null },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                containerColor = Color(0xFF1E1E1E),
-                scrimColor = Color.Black.copy(alpha = 0.5f),
-                contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-                dragHandle = {
-                    Box(
-                        modifier = Modifier
-                            .padding(vertical = 10.dp)
-                            .width(36.dp)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color(0xFF555555))
-                    )
+            val songToHandle = selectedSongForBottomSheet!!
+            PlayerOptionsMenuBottomSheet(
+                song = songToHandle,
+                viewModel = viewModel,
+                onAddToPlaylist = {
+                    songForAddToPlaylist = songToHandle
+                    selectedSongForBottomSheet = null
+                },
+                onDismiss = { selectedSongForBottomSheet = null },
+                onRemoveFromPlaylist = {
+                    viewModel.removeSongFromPlaylist(currentPlaylist.id, songToHandle.id)
+                    songs = songs.filter { it.id != songToHandle.id }
+                    Toast.makeText(context, "Removed from playlist", Toast.LENGTH_SHORT).show()
                 }
-            ) {
-                com.snitrix.snitify.ui.component.TransparentSystemBarsForDialog()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp)
-                ) {
-                    // Header Row: Song Thumbnail + Title + Artist
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF262626)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            SubcomposeAsyncImage(
-                                model = targetSong.finalCover,
-                                contentDescription = targetSong.title,
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                loading = {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(Color(0xFF333333).copy(alpha = shimmerAlpha))
-                                    )
-                                },
-                                success = { SubcomposeAsyncImageContent() },
-                                error = {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(Color(0xFF333333).copy(alpha = shimmerAlpha))
-                                    )
-                                },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
+            )
+        }
 
-                        Spacer(modifier = Modifier.width(14.dp))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = targetSong.title,
-                                color = TextPrimary,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = targetSong.artist,
-                                color = TextSecondary,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider(color = DividerColor, thickness = 0.5.dp)
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // Button 1: Share
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                selectedSongForBottomSheet = null
-                                Toast.makeText(context, "Feature coming soon", Toast.LENGTH_SHORT).show()
-                            }
-                            .padding(vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = null,
-                            tint = TextPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(18.dp))
-                        Text("Share", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                    }
-
-                    // Button 1.5: Add to / Remove from favorites
-                    val isLiked = likedTrackIds.contains(targetSong.id)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                val songToFav = targetSong
-                                selectedSongForBottomSheet = null
-                                viewModel.toggleLikeSong(songToFav)
-                                Toast.makeText(
-                                    context,
-                                    if (isLiked) "Removed from Favorites" else "Added to Favorites",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                            .padding(vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (isLiked) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_heart_broken),
-                                contentDescription = "Remove from favorites",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.FavoriteBorder,
-                                contentDescription = "Add to favorites",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(18.dp))
-                        Text(
-                            text = if (isLiked) "Remove from favorites" else "Add to favorites",
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-
-                    // Button 2: Remove from Playlist
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                val s = targetSong
-                                selectedSongForBottomSheet = null
-                                songToRemoveFromPlaylist = s
-                            }
-                            .padding(vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_remove_from_playlist),
-                            contentDescription = null,
-                            tint = TextPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(18.dp))
-                        Text("Remove from playlist", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                    }
-
-                    // Button 3: Dynamic Download / Cancel / Delete Action
-                    val targetDlProgress = downloadStatusMap[targetSong.id]
-                    val isTargetDownloading = targetDlProgress?.status == DownloadStatus.DOWNLOADING || targetDlProgress?.status == DownloadStatus.PENDING
-                    val isTargetDownloaded = downloadedTracks.any { it.id == targetSong.id } || targetDlProgress?.status == DownloadStatus.COMPLETED
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                selectedSongForBottomSheet = null
-                                when {
-                                    isTargetDownloading -> {
-                                        viewModel.cancelDownload(targetSong.id)
-                                        Toast.makeText(context, "Download cancelled", Toast.LENGTH_SHORT).show()
-                                    }
-                                    isTargetDownloaded -> {
-                                        songToDeleteDownload = targetSong
-                                    }
-                                    else -> {
-                                        viewModel.downloadTrack(targetSong)
-                                        Toast.makeText(context, "Download started", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            }
-                            .padding(vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(
-                                id = when {
-                                    isTargetDownloading || isTargetDownloaded -> R.drawable.ic_delete
-                                    else -> R.drawable.ic_download
-                                }
-                            ),
-                            contentDescription = when {
-                                isTargetDownloading -> "Cancel Download"
-                                isTargetDownloaded -> "Delete Download"
-                                else -> "Download"
-                            },
-                            tint = when {
-                                isTargetDownloading || isTargetDownloaded -> Color(0xFFFF5252)
-                                else -> appColors.primaryAccent
-                            },
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(18.dp))
-                        Text(
-                            text = when {
-                                isTargetDownloading -> "Cancel Download"
-                                isTargetDownloaded -> "Delete Download"
-                                else -> "Download"
-                            },
-                            color = when {
-                                isTargetDownloading || isTargetDownloaded -> Color(0xFFFF5252)
-                                else -> TextPrimary
-                            },
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-                }
-            }
+        if (songForAddToPlaylist != null) {
+            SaveToPlaylistBottomSheet(
+                song = songForAddToPlaylist!!,
+                viewModel = viewModel,
+                onDismiss = { songForAddToPlaylist = null }
+            )
         }
 
         // Dialog 0: Delete Download Confirmation
@@ -1122,9 +1033,9 @@ fun PlaylistDetailsScreen(
                             songToDeleteDownload = null
                             Toast.makeText(context, "Download deleted", Toast.LENGTH_SHORT).show()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF5252))
+                        colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen)
                     ) {
-                        Text("Delete", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Delete", color = SpotifyBlack, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
@@ -1151,9 +1062,9 @@ fun PlaylistDetailsScreen(
                             songToRemoveFromPlaylist = null
                             Toast.makeText(context, "Song removed", Toast.LENGTH_SHORT).show()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF5252))
+                        colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen)
                     ) {
-                        Text("Remove", color = Color.White)
+                        Text("Remove", color = SpotifyBlack, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
@@ -1202,9 +1113,9 @@ fun PlaylistDetailsScreen(
                             onBack()
                             Toast.makeText(context, "Playlist deleted", Toast.LENGTH_SHORT).show()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF5252))
+                        colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen)
                     ) {
-                        Text("Delete", color = Color.White)
+                        Text("Delete", color = SpotifyBlack, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
@@ -1474,24 +1385,12 @@ fun PlaylistDetailsScreen(
             )
         }
 
-        // Dialog 8: Dedicated In-Playlist Search Modal
-        if (!showGlobalOnlineSearch) {
-            com.snitrix.snitify.ui.component.InPlaylistSearchModal(
-                visible = showSearchModal,
-                playlistSongs = songs,
-                currentTrack = currentTrack,
-                isPlaying = isPlaying,
-                onDismiss = { showSearchModal = false },
-                onTrackSelect = { song, list ->
-                    viewModel.playSongFromList(song, list)
-                },
-                playlistId = currentPlaylist.id,
-                viewModel = viewModel
-            )
-        }
-
-        // Dialog 9: Global Online Search Screen for adding songs to playlist
-        if (showGlobalOnlineSearch) {
+        // Full Screen Search Screen Overlay for adding songs to playlist
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showGlobalOnlineSearch,
+            enter = fadeIn(animationSpec = tween(180)) + slideInVertically(animationSpec = tween(180)) { height -> height / 20 },
+            exit = fadeOut(animationSpec = tween(140)) + slideOutVertically(animationSpec = tween(140)) { height -> height / 20 }
+        ) {
             com.snitrix.snitify.ui.screens.SearchScreen(
                 viewModel = viewModel,
                 mode = com.snitrix.snitify.ui.screens.SearchScreenMode.ADD_TO_PLAYLIST,

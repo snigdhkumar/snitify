@@ -7,6 +7,7 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import coil.request.CachePolicy
+import kotlinx.coroutines.Dispatchers
 import timber.log.Timber
 
 class SnitrixApplication : Application(), ImageLoaderFactory {
@@ -20,6 +21,7 @@ class SnitrixApplication : Application(), ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
+            .dispatcher(Dispatchers.IO)
             .crossfade(true)
             .allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
             .memoryCachePolicy(CachePolicy.ENABLED)

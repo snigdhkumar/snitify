@@ -23,13 +23,18 @@ data class Playlist(
 
 object DatabaseManager {
     private const val DATABASE_NAME = "metrolist.db"
-    private const val DATABASE_VERSION = 5
+    private const val DATABASE_VERSION = 6
 
     private var dbHelper: DatabaseHelper? = null
+    private var isPrivateSessionActive: () -> Boolean = { false }
 
     fun init(context: Context) {
         if (dbHelper == null) {
             dbHelper = DatabaseHelper(context.applicationContext)
+        }
+        val prefs = context.applicationContext.getSharedPreferences("snitify_settings", Context.MODE_PRIVATE)
+        isPrivateSessionActive = {
+            prefs.getBoolean("private_session_mode", false)
         }
     }
 
@@ -39,7 +44,7 @@ object DatabaseManager {
     // ─── Recently Played ──────────────────────────────────────────────────────
 
     fun addRecentlyPlayed(song: Song) {
-        if (dbHelper == null) return
+        if (dbHelper == null || isPrivateSessionActive()) return
         val values = ContentValues().apply {
             put("id", song.id)
             put("title", song.title)
@@ -52,6 +57,15 @@ object DatabaseManager {
         db.insertWithOnConflict("recently_played", null, values, SQLiteDatabase.CONFLICT_REPLACE)
         // Prune to top 20
         db.execSQL("DELETE FROM recently_played WHERE id NOT IN (SELECT id FROM recently_played ORDER BY played_at DESC LIMIT 20)")
+    }
+
+    fun removeRecentlyPlayed(songId: String) {
+        if (dbHelper == null) return
+        try {
+            db.delete("recently_played", "id = ?", arrayOf(songId))
+        } catch (e: Exception) {
+            timber.log.Timber.e(e, "Failed to remove recently played song $songId")
+        }
     }
 
     fun getRecentlyPlayed(): List<Song> {
@@ -230,7 +244,13 @@ object DatabaseManager {
                 val coverUrl = cursor.getString(cursor.getColumnIndexOrThrow("cover_url"))
                 val offlineCoverPath = getLocalCoverPath(songId)
                 val validOfflineCover = offlineCoverPath?.takeIf { it.isNotBlank() && java.io.File(it).exists() }
-                list.add(Song(songId, title, artist, album, duration, validOfflineCover ?: coverUrl))
+                val finalCoverUrl = when {
+                    validOfflineCover != null -> validOfflineCover
+                    coverUrl.isNotBlank() && coverUrl != "null" && coverUrl != "defaultthumbnail" -> coverUrl
+                    songId.length == 11 && songId.all { it.isLetterOrDigit() || it == '_' || it == '-' } -> "https://img.youtube.com/vi/$songId/hqdefault.jpg"
+                    else -> coverUrl
+                }
+                list.add(Song(songId, title, artist, album, duration, finalCoverUrl))
             } while (cursor.moveToNext())
         }
         cursor.close()
@@ -349,10 +369,29 @@ object DatabaseManager {
         db.update("playlist_songs", plValues, "song_id = ?", arrayOf(oldId))
     }
 
+    /**
+     * Upgrades the stored cover URL for a song across all local tables
+     * (favorites, playlist_songs, recently_played, downloads) when played in high resolution.
+     */
+    fun updateSongCoverEverywhere(songId: String, newCoverUrl: String) {
+        if (dbHelper == null || newCoverUrl.isBlank()) return
+        try {
+            val values = ContentValues().apply {
+                put("cover_url", newCoverUrl)
+            }
+            db.update("favorites", values, "id = ?", arrayOf(songId))
+            db.update("playlist_songs", values, "song_id = ?", arrayOf(songId))
+            db.update("recently_played", values, "id = ?", arrayOf(songId))
+            db.update("downloads", values, "id = ?", arrayOf(songId))
+        } catch (e: Exception) {
+            timber.log.Timber.e(e, "Failed to update song cover everywhere for $songId")
+        }
+    }
+
     // ─── Search History ───────────────────────────────────────────────────────
 
     fun addSearchHistory(query: String) {
-        if (dbHelper == null) return
+        if (dbHelper == null || isPrivateSessionActive()) return
         val trimmed = query.trim()
         if (trimmed.isBlank()) return
         val values = ContentValues().apply {
@@ -388,6 +427,46 @@ object DatabaseManager {
     fun clearSearchHistory() {
         if (dbHelper == null) return
         db.delete("search_history", null, null)
+    }
+
+    // ─── Lyrics Cache ─────────────────────────────────────────────────────────
+
+    fun getCachedLyrics(songId: String): String? {
+        if (dbHelper == null) return null
+        val cursor = db.query(
+            "lyrics_cache",
+            arrayOf("lyrics_json"),
+            "song_id = ?",
+            arrayOf(songId),
+            null,
+            null,
+            null
+        )
+        var json: String? = null
+        if (cursor.moveToFirst()) {
+            json = cursor.getString(0)
+        }
+        cursor.close()
+        return json
+    }
+
+    fun saveCachedLyrics(
+        songId: String,
+        json: String,
+        isSynced: Boolean,
+        isWordLevel: Boolean,
+        provider: String
+    ) {
+        if (dbHelper == null) return
+        val values = ContentValues().apply {
+            put("song_id", songId)
+            put("lyrics_json", json)
+            put("is_synced", if (isSynced) 1 else 0)
+            put("is_word_level", if (isWordLevel) 1 else 0)
+            put("provider", provider)
+            put("cached_at", System.currentTimeMillis())
+        }
+        db.insertWithOnConflict("lyrics_cache", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     // ─── Schema ───────────────────────────────────────────────────────────────
@@ -459,6 +538,17 @@ object DatabaseManager {
                     timestamp INTEGER NOT NULL
                 )
             """.trimIndent())
+
+            db.execSQL("""
+                CREATE TABLE IF NOT EXISTS lyrics_cache (
+                    song_id       TEXT PRIMARY KEY,
+                    lyrics_json   TEXT NOT NULL,
+                    is_synced     INTEGER NOT NULL DEFAULT 1,
+                    is_word_level INTEGER NOT NULL DEFAULT 0,
+                    provider      TEXT NOT NULL,
+                    cached_at     INTEGER NOT NULL
+                )
+            """.trimIndent())
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -468,6 +558,18 @@ object DatabaseManager {
                     CREATE TABLE IF NOT EXISTS search_history (
                         query     TEXT PRIMARY KEY,
                         timestamp INTEGER NOT NULL
+                    )
+                """.trimIndent())
+            }
+            if (oldVersion < 6) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS lyrics_cache (
+                        song_id       TEXT PRIMARY KEY,
+                        lyrics_json   TEXT NOT NULL,
+                        is_synced     INTEGER NOT NULL DEFAULT 1,
+                        is_word_level INTEGER NOT NULL DEFAULT 0,
+                        provider      TEXT NOT NULL,
+                        cached_at     INTEGER NOT NULL
                     )
                 """.trimIndent())
             }

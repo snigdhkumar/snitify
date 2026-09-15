@@ -36,6 +36,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MusicViewModel by viewModels {
@@ -63,11 +65,15 @@ class MainActivity : ComponentActivity() {
     ) { /* result handled silently */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
+        splashScreen.setKeepOnScreenCondition { onboardingViewModel.isOnboardingFinished.value == null }
+
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        // Initialize ThemeManager
+        // Initialize ThemeManager & ProfileManager
         com.snitrix.snitify.ui.theme.ThemeManager.init(this)
+        com.snitrix.snitify.utils.ProfileManager.init(this)
 
         // Request notification permission on Android 13+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

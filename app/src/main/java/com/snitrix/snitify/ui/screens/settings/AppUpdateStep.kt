@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.snitrix.snitify.BuildConfig
@@ -56,6 +57,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun AppUpdateStep(
     onBackClick: () -> Unit,
+    bottomPadding: Dp = 160.dp,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -93,10 +95,10 @@ fun AppUpdateStep(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    painter = painterResource(id = R.drawable.ic_back),
+                    painter = painterResource(id = R.drawable.encore_icon_arrow_left_24),
                     contentDescription = "Back",
                     tint = Color.White,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
 
@@ -112,8 +114,8 @@ fun AppUpdateStep(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = bottomPadding),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Card 1: Installed Version Status
             item {

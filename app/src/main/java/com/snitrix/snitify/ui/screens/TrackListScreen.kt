@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +29,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -62,6 +65,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -69,8 +73,11 @@ import com.snitrix.snitify.R
 import com.snitrix.snitify.data.model.Song
 import com.snitrix.snitify.playback.DownloadStatus
 import com.snitrix.snitify.ui.component.DownloadProgressWidget
-import com.snitrix.snitify.ui.component.InPlaylistSearchModal
 import com.snitrix.snitify.ui.component.RowVisualizer
+import com.snitrix.snitify.ui.component.SpotifyAsyncImage
+import com.snitrix.snitify.ui.component.SpotifyTrackListSkeleton
+import com.snitrix.snitify.ui.component.player.PlayerOptionsMenuBottomSheet
+import com.snitrix.snitify.ui.component.playlist.SaveToPlaylistBottomSheet
 import com.snitrix.snitify.ui.theme.BackgroundBlack
 import com.snitrix.snitify.ui.theme.DividerColor
 import com.snitrix.snitify.ui.theme.GlassBorder
@@ -121,8 +128,6 @@ fun TrackListScreen(
         }
     }
 
-    var isSearchActive by remember { mutableStateOf(false) }
-
     var selectedSongForBottomSheet by remember { mutableStateOf<Song?>(null) }
     var songToDeleteDownload by remember { mutableStateOf<Song?>(null) }
     var showAddToPlaylistModalForSong by remember { mutableStateOf<Song?>(null) }
@@ -134,7 +139,7 @@ fun TrackListScreen(
             .statusBarsPadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Header Bar with Back, Title, and Search button at top right
+            // Header Bar with Back and Title (clean, no search clutter)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -162,20 +167,10 @@ fun TrackListScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-
-                // Search Button at top right
-                IconButton(onClick = { isSearchActive = true }) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_search),
-                        contentDescription = "Search",
-                        tint = TextPrimary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
             }
 
             if (isLoadingFeed) {
-                TrackListSkeleton()
+                SpotifyTrackListSkeleton()
             } else if (displayTracks.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -202,13 +197,18 @@ fun TrackListScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    if (isCurrentTrack && viewModel != null) {
-                                        viewModel.togglePlay()
-                                    } else {
-                                        onTrackSelect(song, displayTracks)
+                                .combinedClickable(
+                                    onClick = {
+                                        if (isCurrentTrack && viewModel != null) {
+                                            viewModel.togglePlay()
+                                        } else {
+                                            onTrackSelect(song, displayTracks)
+                                        }
+                                    },
+                                    onLongClick = {
+                                        selectedSongForBottomSheet = song
                                     }
-                                }
+                                )
                                 .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -227,30 +227,14 @@ fun TrackListScreen(
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (isResolvingCover && song.coverUrl.isBlank()) {
-                                    val transition = rememberInfiniteTransition(label = "cover_shimmer")
-                                    val alpha by transition.animateFloat(
-                                        initialValue = 0.25f,
-                                        targetValue = 0.65f,
-                                        animationSpec = infiniteRepeatable(
-                                            animation = tween(800, easing = FastOutSlowInEasing),
-                                            repeatMode = RepeatMode.Reverse
-                                        ),
-                                        label = "alpha"
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(Color(0xFF333333).copy(alpha = alpha))
-                                    )
-                                } else {
-                                    AsyncImage(
-                                        model = song.finalCover,
-                                        contentDescription = song.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
+                                SpotifyAsyncImage(
+                                    model = song.finalCover,
+                                    contentDescription = song.title,
+                                    contentScale = ContentScale.Crop,
+                                    shape = RoundedCornerShape(10.dp),
+                                    fallbackIconRes = R.drawable.encore_icon_track_24,
+                                    modifier = Modifier.fillMaxSize()
+                                )
 
                                 if (dlProgress != null && (dlProgress.status == DownloadStatus.DOWNLOADING || dlProgress.status == DownloadStatus.PENDING)) {
                                     com.snitrix.snitify.ui.component.DownloadThumbnailOverlay(progressPercent = dlProgress.percent)
@@ -317,10 +301,10 @@ fun TrackListScreen(
                             // 3-Dot Options Button
                             IconButton(onClick = { selectedSongForBottomSheet = song }) {
                                 Icon(
-                                    painter = painterResource(id = R.drawable.ic_more_vertical),
+                                    painter = painterResource(id = R.drawable.encore_icon_more_android_24),
                                     contentDescription = "Options",
                                     tint = TextSecondary,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
@@ -329,464 +313,30 @@ fun TrackListScreen(
             }
         }
 
-        // Full Screen Black & White Search Modal (Identical to Playlist Search)
-        if (isSearchActive) {
-            InPlaylistSearchModal(
-                visible = isSearchActive,
-                playlistSongs = displayTracks,
-                currentTrack = currentTrack,
-                isPlaying = isPlaying,
-                onDismiss = { isSearchActive = false },
-                onTrackSelect = { song, list ->
-                    onTrackSelect(song, list)
-                }
-            )
-        }
 
-        // Song 3-Dot Options ModalBottomSheet (Play, Share, Add to Playlist, Download)
-        if (selectedSongForBottomSheet != null) {
-            val targetSong = selectedSongForBottomSheet!!
-            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-            ModalBottomSheet(
-                onDismissRequest = { selectedSongForBottomSheet = null },
-                sheetState = sheetState,
-                containerColor = BackgroundBlack,
-                scrimColor = Color.Black.copy(alpha = 0.5f),
-                contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-                dragHandle = {
-                    Box(
-                        modifier = Modifier
-                            .padding(vertical = 10.dp)
-                            .width(36.dp)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color(0xFF555555))
-                    )
-                }
-            ) {
-                com.snitrix.snitify.ui.component.TransparentSystemBarsForDialog()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp)
-                ) {
-                    // Header Row: Song Thumbnail + Title + Artist
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF222222)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            AsyncImage(
-                                model = targetSong.finalCover,
-                                contentDescription = targetSong.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = targetSong.title,
-                                color = TextPrimary,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = targetSong.artist,
-                                color = TextSecondary,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider(color = GlassBorder, thickness = 0.5.dp)
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // Action 1: Play
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                selectedSongForBottomSheet = null
-                                onTrackSelect(targetSong, displayTracks)
-                            }
-                            .padding(vertical = 12.dp, horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_play),
-                            contentDescription = "Play",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(
-                            text = "Play",
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    // Action 2: Share (Correct Vector Share Icon & Feature Coming Soon Toast)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                selectedSongForBottomSheet = null
-                                Toast.makeText(context, "Feature coming soon", Toast.LENGTH_SHORT).show()
-                            }
-                            .padding(vertical = 12.dp, horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = "Share",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(
-                            text = "Share",
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    // Action 3: Add to playlist
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                val songToAddToPl = targetSong
-                                selectedSongForBottomSheet = null
-                                showAddToPlaylistModalForSong = songToAddToPl
-                            }
-                            .padding(vertical = 12.dp, horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_plus),
-                            contentDescription = "Add to playlist",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(
-                            text = "Add to playlist",
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    // Action 3.5: Add to / Remove from favorites
-                    val likedIds by viewModel?.likedTrackIds?.collectAsState() ?: remember { mutableStateOf(emptySet()) }
-                    val isLiked = likedIds.contains(targetSong.id)
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                val songToFav = targetSong
-                                selectedSongForBottomSheet = null
-                                viewModel?.toggleLikeSong(songToFav)
-                                Toast.makeText(
-                                    context,
-                                    if (isLiked) "Removed from Favorites" else "Added to Favorites",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                            .padding(vertical = 12.dp, horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (isLiked) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_heart_broken),
-                                contentDescription = "Remove from favorites",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = androidx.compose.material.icons.Icons.Default.FavoriteBorder,
-                                contentDescription = "Add to favorites",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(
-                            text = if (isLiked) "Remove from favorites" else "Add to favorites",
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    // Action 4: Dynamic Download / Cancel / Delete Action
-                    val targetDlProgress = downloadStatusMap[targetSong.id]
-                    val isTargetDownloading = targetDlProgress?.status == DownloadStatus.DOWNLOADING || targetDlProgress?.status == DownloadStatus.PENDING
-                    val isTargetDownloaded = downloadedTracks.any { it.id == targetSong.id } || targetDlProgress?.status == DownloadStatus.COMPLETED
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                selectedSongForBottomSheet = null
-                                when {
-                                    isTargetDownloading -> {
-                                        viewModel?.cancelDownload(targetSong.id)
-                                        Toast.makeText(context, "Download cancelled", Toast.LENGTH_SHORT).show()
-                                    }
-                                    isTargetDownloaded -> {
-                                        songToDeleteDownload = targetSong
-                                    }
-                                    else -> {
-                                        viewModel?.downloadTrack(targetSong)
-                                        Toast.makeText(context, "Download started", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            }
-                            .padding(vertical = 12.dp, horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(
-                                id = when {
-                                    isTargetDownloading || isTargetDownloaded -> R.drawable.ic_delete
-                                    else -> R.drawable.ic_download
-                                }
-                            ),
-                            contentDescription = when {
-                                isTargetDownloading -> "Cancel Download"
-                                isTargetDownloaded -> "Delete Download"
-                                else -> "Download"
-                            },
-                            tint = when {
-                                isTargetDownloading || isTargetDownloaded -> Color(0xFFFF5555)
-                                else -> appColors.primaryAccent
-                            },
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(
-                            text = when {
-                                isTargetDownloading -> "Cancel Download"
-                                isTargetDownloaded -> "Delete Download"
-                                else -> "Download"
-                            },
-                            color = when {
-                                isTargetDownloading || isTargetDownloaded -> Color(0xFFFF5555)
-                                else -> TextPrimary
-                            },
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    // Reduced bottom spacer to eliminate extra space below Download button
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-            }
-        }
-
-        // Delete Download Confirmation Dialog
-        if (songToDeleteDownload != null) {
-            val targetSong = songToDeleteDownload!!
-            AlertDialog(
-                onDismissRequest = { songToDeleteDownload = null },
-                containerColor = BackgroundBlack,
-                title = {
-                    Text(
-                        text = "Delete Download",
-                        color = TextPrimary,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+        // Spotify 3-Dot Options Bottom Sheet Menu using PlayerOptionsMenuBottomSheet & SaveToPlaylistBottomSheet
+        if (selectedSongForBottomSheet != null && viewModel != null) {
+            val songToHandle = selectedSongForBottomSheet!!
+            PlayerOptionsMenuBottomSheet(
+                song = songToHandle,
+                viewModel = viewModel,
+                onAddToPlaylist = {
+                    showAddToPlaylistModalForSong = songToHandle
+                    selectedSongForBottomSheet = null
                 },
-                text = {
-                    Text(
-                        text = "Are you sure you want to delete '${targetSong.title}' from your downloads?",
-                        color = TextSecondary,
-                        fontSize = 15.sp
-                    )
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            viewModel?.deleteDownloadedTrack(targetSong.id)
-                            songToDeleteDownload = null
-                            Toast.makeText(context, "Download deleted", Toast.LENGTH_SHORT).show()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF5252))
-                    ) {
-                        Text("Delete", color = Color.White, fontWeight = FontWeight.Bold)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { songToDeleteDownload = null }) {
-                        Text("Cancel", color = TextSecondary)
-                    }
-                }
+                onDismiss = { selectedSongForBottomSheet = null }
             )
         }
 
         // Add to Playlist Picker Dialog Modal
-        if (showAddToPlaylistModalForSong != null) {
+        if (showAddToPlaylistModalForSong != null && viewModel != null) {
             val targetSong = showAddToPlaylistModalForSong!!
-
-            AlertDialog(
-                onDismissRequest = { showAddToPlaylistModalForSong = null },
-                containerColor = BackgroundBlack,
-                title = {
-                    Text(
-                        text = "Add to Playlist",
-                        color = TextPrimary,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                text = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 280.dp)
-                    ) {
-                        if (userPlaylists.isEmpty()) {
-                            Text(
-                                text = "No playlists found. Create a playlist first!",
-                                color = TextSecondary,
-                                fontSize = 14.sp
-                            )
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                items(userPlaylists, key = { pl -> pl.id }) { pl ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable {
-                                                com.snitrix.snitify.data.db.DatabaseManager.addSongToPlaylist(
-                                                    pl.id,
-                                                    targetSong.id,
-                                                    targetSong.title,
-                                                    targetSong.artist,
-                                                    targetSong.album ?: "",
-                                                    targetSong.duration,
-                                                    targetSong.coverUrl ?: ""
-                                                )
-                                                viewModel?.refreshPlaylists()
-                                                showAddToPlaylistModalForSong = null
-                                                Toast.makeText(context, "Added '${targetSong.title}' to '${pl.name}'", Toast.LENGTH_SHORT).show()
-                                            }
-                                            .padding(vertical = 10.dp, horizontal = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(id = R.drawable.ic_library),
-                                            contentDescription = null,
-                                            tint = appColors.primaryAccent,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(14.dp))
-                                        Text(
-                                            text = pl.name,
-                                            color = TextPrimary,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {},
-                dismissButton = {
-                    TextButton(onClick = { showAddToPlaylistModalForSong = null }) {
-                        Text("Cancel", color = TextSecondary)
-                    }
-                }
+            com.snitrix.snitify.ui.component.playlist.SaveToPlaylistBottomSheet(
+                song = targetSong,
+                viewModel = viewModel,
+                onDismiss = { showAddToPlaylistModalForSong = null }
             )
-        }
-    }
-}
-
-@Composable
-private fun TrackListSkeleton() {
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val alpha by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.65f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "alpha"
-    )
-
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(bottom = 160.dp, top = 8.dp)
-    ) {
-        items(8) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF222222).copy(alpha = alpha))
-                )
-                Spacer(modifier = Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.6f)
-                            .height(16.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFF222222).copy(alpha = alpha))
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.35f)
-                            .height(12.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFF1A1A1A).copy(alpha = alpha))
-                    )
-                }
-            }
-            HorizontalDivider(color = DividerColor, thickness = 0.5.dp)
         }
     }
 }

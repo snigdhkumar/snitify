@@ -125,4 +125,28 @@ class OnboardingDataStore(private val context: Context) {
             preferences.remove(stringPreferencesKey("lang_img_${name.lowercase().trim()}"))
         }
     }
+
+    suspend fun restoreAllData(
+        languages: Set<String>,
+        artists: Set<String>,
+        artistImages: Map<String, String>,
+        languageImages: Map<String, String>,
+        completed: Boolean = true
+    ) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_SELECTED_LANGUAGES] = languages
+            preferences[KEY_SELECTED_ARTISTS] = artists
+            preferences[KEY_ONBOARDING_COMPLETED] = completed
+
+            artistImages.forEach { (name, path) ->
+                val key = stringPreferencesKey("artist_img_${name.lowercase().trim()}")
+                preferences[key] = path
+            }
+
+            languageImages.forEach { (name, path) ->
+                val key = stringPreferencesKey("lang_img_${name.lowercase().trim()}")
+                preferences[key] = path
+            }
+        }
+    }
 }

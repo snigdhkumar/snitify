@@ -42,15 +42,17 @@ fun PlaylistCollageCover(
 
     val customLogo = logoPath.takeIf { !it.isNullOrEmpty() }
 
-    // Only use the first 4 songs that have a valid fully-resolved URL cover (http/https)
+    // Extract covers from songs for playlist thumbnail grid
     val coverList = remember(songs) {
         songs
-            .filter { song ->
+            .mapNotNull { song ->
                 val cover = song.finalCover
-                cover is String && (cover.startsWith("http://") || cover.startsWith("https://"))
+                when (cover) {
+                    is Int -> if (cover != com.snitrix.snitify.R.drawable.defaultthumbnail) cover else null
+                    is String -> if (cover.isNotBlank() && cover != "null" && cover != "defaultthumbnail") cover else null
+                    else -> cover
+                }
             }
-            .map { it.finalCover as String }
-            .distinct()
             .take(4)
     }
 
@@ -60,60 +62,84 @@ fun PlaylistCollageCover(
     ) {
         when {
             customLogo != null -> {
-                AsyncImage(
+                SpotifyAsyncImage(
                     model = customLogo,
                     contentDescription = "Playlist Cover",
                     contentScale = ContentScale.Crop,
+                    shape = androidx.compose.ui.graphics.RectangleShape,
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            coverList.size >= 4 -> {
+            songs.size >= 4 && coverList.isNotEmpty() -> {
+                val c0 = coverList.getOrNull(0) ?: coverList.first()
+                val c1 = coverList.getOrNull(1) ?: c0
+                val c2 = coverList.getOrNull(2) ?: c0
+                val c3 = coverList.getOrNull(3) ?: c0
                 Column(modifier = Modifier.fillMaxSize()) {
                     Row(modifier = Modifier.weight(1f)) {
-                        AsyncImage(
-                            model = coverList[0],
+                        SpotifyAsyncImage(
+                            model = c0,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
+                            shape = androidx.compose.ui.graphics.RectangleShape,
                             modifier = Modifier.weight(1f).fillMaxHeight()
                         )
-                        AsyncImage(
-                            model = coverList[1],
+                        SpotifyAsyncImage(
+                            model = c1,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
+                            shape = androidx.compose.ui.graphics.RectangleShape,
                             modifier = Modifier.weight(1f).fillMaxHeight()
                         )
                     }
                     Row(modifier = Modifier.weight(1f)) {
-                        AsyncImage(
-                            model = coverList[2],
+                        SpotifyAsyncImage(
+                            model = c2,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
+                            shape = androidx.compose.ui.graphics.RectangleShape,
                             modifier = Modifier.weight(1f).fillMaxHeight()
                         )
-                        AsyncImage(
-                            model = coverList[3],
+                        SpotifyAsyncImage(
+                            model = c3,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
+                            shape = androidx.compose.ui.graphics.RectangleShape,
                             modifier = Modifier.weight(1f).fillMaxHeight()
                         )
                     }
                 }
             }
             coverList.isNotEmpty() -> {
-                AsyncImage(
+                SpotifyAsyncImage(
                     model = coverList.first(),
                     contentDescription = "Playlist Cover",
                     contentScale = ContentScale.Crop,
+                    shape = androidx.compose.ui.graphics.RectangleShape,
                     modifier = Modifier.fillMaxSize()
                 )
             }
             else -> {
-                AsyncImage(
-                    model = com.snitrix.snitify.R.drawable.playlist,
-                    contentDescription = "Default Playlist Cover",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                listOf(
+                                    com.snitrix.snitify.ui.theme.SpotifyPlaylistDefaultTop,
+                                    com.snitrix.snitify.ui.theme.SpotifyPlaylistDefaultBottom
+                                )
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.material3.Icon(
+                        painter = androidx.compose.ui.res.painterResource(id = com.snitrix.snitify.R.drawable.ic_library),
+                        contentDescription = "Default Playlist Cover",
+                        tint = Color.White,
+                        modifier = Modifier.fillMaxSize(0.45f)
+                    )
+                }
             }
         }
     }

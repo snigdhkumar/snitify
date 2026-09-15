@@ -1,37 +1,53 @@
 package com.snitrix.snitify.ui.screens.onboarding.components
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import com.snitrix.snitify.R
+import com.snitrix.snitify.ui.component.SpotifyAsyncImage
 
+/**
+ * Spotify-styled Circular Artist Card with:
+ * - Clean borderless circular avatar
+ * - Tactile spring scale bounce animation on tap
+ * - Crisp white circular badge with black checkmark popping into top-right on selection
+ */
 @Composable
 fun ArtistCard(
     name: String,
@@ -40,64 +56,74 @@ fun ArtistCard(
     onSelect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val primaryAccent = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.primaryAccent
-
     val scale by animateFloatAsState(
-        targetValue = if (isSelected) 0.96f else 1.0f,
-        animationSpec = tween(200),
-        label = "scale"
-    )
-
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) primaryAccent else Color.Transparent,
-        animationSpec = tween(200),
-        label = "borderColor"
+        targetValue = if (isSelected) 0.95f else 1.0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "artistCardScale"
     )
 
     Column(
         modifier = modifier
-            .width(96.dp)
+            .fillMaxWidth()
             .scale(scale)
-            .clickable { onSelect() }
-            .padding(4.dp),
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { onSelect() }
+            .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            modifier = Modifier.size(80.dp),
+            modifier = Modifier.size(92.dp),
             contentAlignment = Alignment.Center
         ) {
             // Main Circular Artist Avatar
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .size(86.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF282828))
-                    .border(2.5.dp, borderColor, CircleShape)
+                    .background(Color(0xFF242424)),
+                contentAlignment = Alignment.Center
             ) {
-                AsyncImage(
+                SpotifyAsyncImage(
                     model = imageUrl,
                     contentDescription = name,
                     contentScale = ContentScale.Crop,
+                    shape = CircleShape,
+                    fallbackIconRes = R.drawable.encore_icon_user_24,
                     modifier = Modifier.fillMaxSize()
                 )
             }
 
-            // Selection Checkmark Badge
-            if (isSelected) {
+            // Spotify Selection Checkmark Badge: Crisp white circular badge with black check icon
+            this@Column.AnimatedVisibility(
+                visible = isSelected,
+                enter = scaleIn(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                ) + fadeIn(animationSpec = tween(150)),
+                exit = scaleOut(animationSpec = tween(150)) + fadeOut(animationSpec = tween(150)),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 2.dp, y = (-2).dp)
+            ) {
                 Box(
                     modifier = Modifier
                         .size(24.dp)
-                        .align(Alignment.TopEnd)
-                        .offset(x = 2.dp, y = (-2).dp)
                         .clip(CircleShape)
-                        .background(primaryAccent),
+                        .background(Color.White),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "✓",
-                        color = Color.Black,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                    Icon(
+                        painter = painterResource(id = R.drawable.encore_icon_check_24),
+                        contentDescription = "Selected",
+                        tint = Color.Black,
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
@@ -107,12 +133,14 @@ fun ArtistCard(
 
         Text(
             text = name,
-            color = if (isSelected) Color.White else Color(0xFFD1D1D1),
+            color = if (isSelected) Color.White else Color(0xFFB3B3B3),
             fontSize = 13.sp,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
             textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            maxLines = 2,
+            lineHeight = 16.sp,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 4.dp)
         )
     }
 }

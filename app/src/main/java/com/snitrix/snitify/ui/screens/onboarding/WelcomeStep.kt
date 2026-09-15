@@ -2,8 +2,6 @@ package com.snitrix.snitify.ui.screens.onboarding
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,115 +13,174 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.snitrix.snitify.R
 
+private val SpotifyGreen = Color(0xFF1DB954)
+private val DarkBackground = Color(0xFF121212)
+private val FeatureIconBg = Color(0xFF1E1E1E)
+private val SubtitleGray = Color(0xFFB3B3B3)
+private val DescGray = Color(0xFF9E9E9E)
+
 @Composable
 fun WelcomeStep(
     onGetStartedClick: () -> Unit,
+    onSkipClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0B0B0B))
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 24.dp)
+            .background(DarkBackground)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = 120.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // 1. Top Brand Logo
+            Spacer(modifier = Modifier.weight(1.8f))
+
+            // ── Hero: Snitify Logo PNG ─────────────────────────────────
             Image(
                 painter = painterResource(id = R.drawable.logosnitify),
                 contentDescription = "Snitify Logo",
                 modifier = Modifier
-                    .padding(top = 24.dp)
-                    .height(48.dp),
-                contentScale = ContentScale.Fit
+                    .size(80.dp)
+                    .clip(RoundedCornerShape(20.dp))
             )
 
-            // 2. Center Illustration
-            Image(
-                painter = painterResource(id = R.drawable.listening),
-                contentDescription = "Listening Illustration",
-                modifier = Modifier
-                    .fillMaxWidth(0.85f)
-                    .height(280.dp),
-                contentScale = ContentScale.Fit
+            Spacer(modifier = Modifier.height(22.dp))
+
+            Text(
+                text = "Snitify",
+                color = Color.White,
+                fontSize = 36.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp
             )
 
-            // 3. Main Headings
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "All the music\nyou love.",
-                    color = Color.White,
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 40.sp
-                )
+            Spacer(modifier = Modifier.height(6.dp))
 
-                Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Music for everyone.",
+                color = SubtitleGray,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Normal
+            )
 
-                Text(
-                    text = "Discover and organize music that matches your taste.",
-                    color = Color(0xFFA7A7A7),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Normal,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 22.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-            }
-        }
+            Spacer(modifier = Modifier.weight(2f))
 
-        // 4. Fixed Bottom Action Container
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+            // ── Feature Rows ──────────────────────────────────────────
+            WelcomeFeatureRow(
+                iconRes = R.drawable.spotify_icon_headphones,
+                title = "Millions of songs",
+                description = "Discover new music and your favourite artists."
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            WelcomeFeatureRow(
+                iconRes = R.drawable.ic_ad_free,
+                title = "Ad-Free",
+                description = "Enjoy uninterrupted listening."
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            WelcomeFeatureRow(
+                iconRes = R.drawable.spotify_icon_download_circle,
+                title = "Listen anywhere",
+                description = "Download and play offline."
+            )
+
+            Spacer(modifier = Modifier.weight(2f))
+
+            // ── Get Started Button ────────────────────────────────────
             Button(
                 onClick = onGetStartedClick,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.primaryAccent,
-                    contentColor = Color.White
+                    containerColor = SpotifyGreen,
+                    contentColor = Color.Black
                 ),
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(32.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
+                    .height(54.dp)
             ) {
                 Text(
                     text = "Get Started",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
                 )
             }
+
+            Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun WelcomeFeatureRow(
+    iconRes: Int,
+    title: String,
+    description: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Circular icon container
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(FeatureIconBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = title,
+                tint = SpotifyGreen,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.width(20.dp))
+
+        Column {
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = description,
+                color = DescGray,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Normal,
+                lineHeight = 20.sp
+            )
         }
     }
 }

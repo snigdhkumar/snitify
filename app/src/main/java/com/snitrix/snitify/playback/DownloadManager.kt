@@ -8,6 +8,8 @@ import com.snitrix.snitify.constants.AudioQuality
 import com.snitrix.snitify.data.db.DatabaseManager
 import com.snitrix.snitify.data.model.Song
 import com.snitrix.snitify.utils.YTPlayerUtils
+import com.snitrix.snitify.utils.getYouTubeHighResThumbnail
+import com.snitrix.snitify.utils.toHighResThumbnail
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -187,7 +189,12 @@ object DownloadManager {
 
             // ── Step 4: Download cover art ──────────────────────────────────
             updateStatus(song.id, DownloadProgress(DownloadStatus.DOWNLOADING, 96, song))
-            downloadSimple(song.coverUrl, coverFile)
+            val highResCover = song.coverUrl.toHighResThumbnail(1080).ifBlank {
+                if (song.id.length == 11 && song.id.all { it.isLetterOrDigit() || it == '_' || it == '-' }) {
+                    getYouTubeHighResThumbnail(song.id)
+                } else ""
+            }
+            downloadSimple(highResCover, coverFile)
 
             // ── Step 5: Update DB with real file paths ──────────────────────
             updateStatus(song.id, DownloadProgress(DownloadStatus.DOWNLOADING, 99, song))

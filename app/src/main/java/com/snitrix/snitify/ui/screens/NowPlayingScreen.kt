@@ -1,88 +1,89 @@
 package com.snitrix.snitify.ui.screens
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Divider
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import android.widget.Toast
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.snitrix.snitify.R
-import com.snitrix.snitify.ui.theme.AccentBlueProgress
-import com.snitrix.snitify.ui.theme.AccentLavender
-import com.snitrix.snitify.ui.theme.BackgroundBlack
-import com.snitrix.snitify.ui.theme.GlassBorder
-import com.snitrix.snitify.ui.theme.GlassSurface
-import com.snitrix.snitify.ui.theme.GradientPurpleMid
-import com.snitrix.snitify.ui.theme.GradientPurpleTop
-import com.snitrix.snitify.ui.theme.TextPrimary
-import com.snitrix.snitify.ui.theme.TextSecondary
-import com.snitrix.snitify.ui.theme.DividerColor
+import com.snitrix.snitify.playback.PlaybackManager
+import com.snitrix.snitify.data.lyrics.LyricsUiState
+import com.snitrix.snitify.ui.component.SpotifyAsyncImage
+import com.snitrix.snitify.ui.component.lyrics.EmbeddedLyricsCard
+import com.snitrix.snitify.ui.component.player.PlayerOptionsMenuBottomSheet
+import com.snitrix.snitify.ui.component.player.SleepTimerBottomSheet
+import com.snitrix.snitify.ui.component.player.SpotifySlider
+import com.snitrix.snitify.ui.component.playlist.SaveToPlaylistBottomSheet
+import com.snitrix.snitify.ui.theme.ThemeManager
 import com.snitrix.snitify.ui.viewmodel.MusicViewModel
+import com.snitrix.snitify.ui.viewmodel.PlaybackMode
+import com.snitrix.snitify.ui.viewmodel.TrackTransitionType
+import com.snitrix.snitify.utils.rememberDominantColor
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
 
+private val SpotifyGreen = Color(0xFF1DB954)
+private val TextSubtle = Color(0xFFB3B3B3)
+private val DarkBase = Color(0xFF121212)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NowPlayingScreen(
     viewModel: MusicViewModel,
@@ -90,104 +91,123 @@ fun NowPlayingScreen(
     hazeState: HazeState,
     modifier: Modifier = Modifier
 ) {
-    BackHandler(enabled = true) {
-        onDismiss()
-    }
-
+    val context = LocalContext.current
     val currentTrack by viewModel.currentTrack.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
     val progressMs by viewModel.progressMs.collectAsState()
     val durationMs by viewModel.durationMs.collectAsState()
-    val shuffleEnabled by viewModel.shuffleEnabled.collectAsState()
-    val repeatEnabled by viewModel.repeatEnabled.collectAsState()
-    val transitionType by viewModel.transitionType.collectAsState()
     val likedTrackIds by viewModel.likedTrackIds.collectAsState()
     val isTrackLoading by viewModel.isTrackLoading.collectAsState()
-    
-    val context = LocalContext.current
-    val downloadedTracks by viewModel.downloadedTracks.collectAsState()
-    val playlists by viewModel.playlists.collectAsState()
-    val downloadProgress by viewModel.downloadStatusFlow.collectAsState()
-    
+    val transitionType by viewModel.transitionType.collectAsState()
+
+    val playbackMode by viewModel.playbackMode.collectAsState()
+    val playbackSourceInfo by viewModel.playbackSourceInfo.collectAsState()
+    val sleepTimerMinutes by viewModel.sleepTimerMinutesRemaining.collectAsState()
+    val isSleepTimerEndOfTrack by viewModel.sleepTimerEndOfTrack.collectAsState()
+
+    val lyricsState by viewModel.lyricsState.collectAsState()
+    val lyricsEnabled by ThemeManager.lyricsEnabled.collectAsState()
+
     var showMenuDialog by remember { mutableStateOf(false) }
     var showPlaylistSelectDialog by remember { mutableStateOf(false) }
+    var showSleepTimerDialog by remember { mutableStateOf(false) }
+
+    // High-precision clock for smooth progress without ExoPlayer ticks
+    var liveProgressMs by remember { mutableStateOf(progressMs) }
+    LaunchedEffect(isPlaying, progressMs) {
+        liveProgressMs = progressMs
+        if (isPlaying) {
+            while (true) {
+                liveProgressMs = viewModel.getInterpolatedPositionMs()
+                kotlinx.coroutines.delay(32)
+            }
+        }
+    }
+
+    BackHandler(enabled = true) {
+        onDismiss()
+    }
 
     val track = currentTrack ?: return
+
+    // Dynamic thumbnail background gradient extraction (100% solid opacity)
+    val dominantColor = rememberDominantColor(track.finalCover)
+    val animatedBgColor by animateColorAsState(
+        targetValue = dominantColor,
+        animationSpec = tween(durationMillis = 500),
+        label = "playerDynamicBg"
+    )
 
     val config = LocalConfiguration.current
     val screenHeight = config.screenHeightDp.dp
     val density = LocalDensity.current
     val screenHeightPx = with(density) { screenHeight.toPx() }
 
-    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
-    val wavySliderEnabled by com.snitrix.snitify.ui.theme.ThemeManager.wavySliderEnabled.collectAsState()
-    val thumbnailRotationEnabled by com.snitrix.snitify.ui.theme.ThemeManager.thumbnailRotationEnabled.collectAsState()
-    val playerBgStyle by com.snitrix.snitify.ui.theme.ThemeManager.playerBgStyle.collectAsState()
-
-    // Top Radial Gradient Overlay
-    val topGradient = Brush.verticalGradient(
-        colors = listOf(appColors.gradientTop, appColors.gradientMid, Color.Transparent),
+    // 100% opaque solid background: darkened dominant color blending into Spotify Black (#121212)
+    val solidDominantColor = Color(
+        red = (animatedBgColor.red * 0.70f).coerceIn(0f, 1f),
+        green = (animatedBgColor.green * 0.70f).coerceIn(0f, 1f),
+        blue = (animatedBgColor.blue * 0.70f).coerceIn(0f, 1f),
+        alpha = 1.0f
+    )
+    val solidMidColor = Color(
+        red = (animatedBgColor.red * 0.35f).coerceIn(0f, 1f),
+        green = (animatedBgColor.green * 0.35f).coerceIn(0f, 1f),
+        blue = (animatedBgColor.blue * 0.35f).coerceIn(0f, 1f),
+        alpha = 1.0f
+    )
+    val backgroundBrush = Brush.verticalGradient(
+        colors = listOf(
+            solidDominantColor,
+            solidMidColor,
+            DarkBase,
+            DarkBase
+        ),
         startY = 0f,
-        endY = screenHeightPx * 0.55f
+        endY = screenHeightPx * 0.75f
     )
 
-    // Slow rotation animation for playing vinyl (stays frozen on stop/pause or when rotation is disabled by user)
-    var rotationAngle by remember { mutableStateOf(0f) }
-    LaunchedEffect(isPlaying, thumbnailRotationEnabled) {
-        if (isPlaying && thumbnailRotationEnabled) {
-            val startTime = System.currentTimeMillis()
-            val startAngle = rotationAngle
-            while (true) {
-                val elapsed = System.currentTimeMillis() - startTime
-                rotationAngle = (startAngle + (elapsed / 1000f) * 24f) % 360f
-                kotlinx.coroutines.delay(16)
-            }
-        }
-    }
-    val currentRotation = rotationAngle
+    val trackDurationMs = (track.duration * 1000L).coerceAtLeast(0L)
+    val effectiveDurationMs = if (durationMs > 0) durationMs else trackDurationMs
 
-    // Format progress and duration
-    val progressSec = progressMs / 1000
-    val durationSec = durationMs / 1000
+    // Progress formatting
+    val progressSec = (liveProgressMs / 1000).coerceAtLeast(0)
+    val durationSec = (effectiveDurationMs / 1000).coerceAtLeast(0)
     val progressStr = String.format("%d:%02d", progressSec / 60, progressSec % 60)
     val durationStr = String.format("%d:%02d", durationSec / 60, durationSec % 60)
+    val progressFraction = if (effectiveDurationMs > 0) (liveProgressMs.toFloat() / effectiveDurationMs).coerceIn(0f, 1f) else 0f
 
-    val progressFraction = if (durationMs > 0) progressMs.toFloat() / durationMs else 0f
+    val isLiked = likedTrackIds.contains(track.id)
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(appColors.background)
-            .hazeChild(state = hazeState, tint = Color(0xD00A0508))
+            .background(DarkBase)
+            .background(backgroundBrush)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = { /* Consumes touch events to prevent click bleed-through to underlying lists */ }
+                onClick = { /* Consume clicks to prevent background pass-through */ }
             )
     ) {
-        // Gradient overlay
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.6f)
-                .background(topGradient)
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(horizontal = 24.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = if (lyricsEnabled) 0.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top Bar
+            // ─── 1. TOP BAR (Screenshot 1) ────────────────────────────────────────────────
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
+                    .height(52.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                // Left: Chevron Down (official Encore icon)
                 Box(
                     modifier = Modifier
                         .size(44.dp)
@@ -196,24 +216,44 @@ fun NowPlayingScreen(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.CenterStart
                 ) {
                     Icon(
-                        painter = painterResource(id = R.drawable.ic_chevron_down),
-                        contentDescription = "Back",
-                        tint = TextPrimary,
+                        painter = painterResource(id = R.drawable.encore_icon_chevron_down_24),
+                        contentDescription = "Collapse",
+                        tint = Color.White,
                         modifier = Modifier.size(24.dp)
                     )
                 }
 
-                // Decorative drag handle
-                Box(
-                    modifier = Modifier
-                        .size(width = 28.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(TextPrimary.copy(alpha = 0.3f))
-                )
+                // Center: Context Header & Playlist Title
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                ) {
+                    Text(
+                        text = playbackSourceInfo.header.uppercase(),
+                        color = TextSubtle,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (playbackSourceInfo.title.isNotBlank()) playbackSourceInfo.title else (track.album.ifBlank { "Snitify" }),
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
 
+                // Right: 3-dots Menu Icon
                 Box(
                     modifier = Modifier
                         .size(44.dp)
@@ -222,243 +262,113 @@ fun NowPlayingScreen(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.CenterEnd
                 ) {
                     Icon(
-                        painter = painterResource(id = R.drawable.ic_more_vertical),
-                        contentDescription = "Menu",
-                        tint = TextPrimary,
+                        painter = painterResource(id = R.drawable.encore_icon_more_android_24),
+                        contentDescription = "Options",
+                        tint = Color.White,
                         modifier = Modifier.size(24.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(if (lyricsEnabled) 18.dp else 4.dp))
 
-            // Track Info Block
+            // ─── 2. ALBUM ARTWORK (Responsive ratio matching Screenshot 1) ──
+            val artworkModifier = if (lyricsEnabled) {
+                Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth(0.88f)
+                    .heightIn(max = 295.dp)
+                    .padding(vertical = 4.dp)
+            } else {
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(0.86f)
+                    .padding(vertical = 16.dp)
+            }
+
+            Box(
+                modifier = artworkModifier,
+                contentAlignment = Alignment.Center
+            ) {
+                AnimatedContent(
+                    targetState = track,
+                    transitionSpec = {
+                        when (transitionType) {
+                            TrackTransitionType.SLIDE_PREV -> {
+                                (slideInHorizontally(animationSpec = tween(300)) { -it } + fadeIn()) togetherWith
+                                        (slideOutHorizontally(animationSpec = tween(300)) { it } + fadeOut())
+                            }
+                            TrackTransitionType.SLIDE_NEXT -> {
+                                (slideInHorizontally(animationSpec = tween(300)) { it } + fadeIn()) togetherWith
+                                        (slideOutHorizontally(animationSpec = tween(300)) { -it } + fadeOut())
+                            }
+                            else -> {
+                                fadeIn(animationSpec = tween(250)) togetherWith fadeOut(animationSpec = tween(250))
+                            }
+                        }
+                    },
+                    label = "trackAlbumArtTransition"
+                ) { targetTrack ->
+                    val artworkCornerRadius = 8.dp
+                    SpotifyAsyncImage(
+                        model = targetTrack.withHighResCover().finalCover,
+                        contentDescription = "Album Artwork",
+                        contentScale = ContentScale.Crop,
+                        shape = RoundedCornerShape(artworkCornerRadius),
+                        fallbackIconRes = R.drawable.encore_icon_track_24,
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                            .shadow(elevation = 16.dp, shape = RoundedCornerShape(artworkCornerRadius))
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(if (lyricsEnabled) 4.dp else 12.dp))
+
+            // ─── 3. TRACK INFO & FAVORITE HEART BUTTON (Screenshot 1) ──────────────────────
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
                         text = track.title,
-                        color = TextPrimary,
-                        fontSize = 28.sp,
+                        color = Color.White,
+                        fontSize = if (track.title.length > 25) 20.sp else 23.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = track.artist,
-                        color = TextSecondary,
-                        fontSize = 16.sp,
+                        color = TextSubtle,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                val isLiked = likedTrackIds.contains(track.id)
-                val heartIcon = if (isLiked) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline
-                val heartTint = if (isLiked) appColors.primaryAccent else TextPrimary
-
+                // Heart Button (Favourite)
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clickable(
-                            onClick = { viewModel.toggleLike(track.id) },
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = heartIcon),
-                        contentDescription = "Like",
-                        tint = heartTint,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(48.dp))
-
-            // Circular Album Art Player with Conditional Transition (Slide ONLY for next/prev, Fade for list clicks)
-            androidx.compose.animation.AnimatedContent(
-                targetState = track,
-                transitionSpec = {
-                    when (transitionType) {
-                        com.snitrix.snitify.ui.viewmodel.TrackTransitionType.SLIDE_PREV -> {
-                            (androidx.compose.animation.slideInHorizontally(animationSpec = tween(300)) { -it } + androidx.compose.animation.fadeIn()) togetherWith
-                                    (androidx.compose.animation.slideOutHorizontally(animationSpec = tween(300)) { it } + androidx.compose.animation.fadeOut())
-                        }
-                        com.snitrix.snitify.ui.viewmodel.TrackTransitionType.SLIDE_NEXT -> {
-                            (androidx.compose.animation.slideInHorizontally(animationSpec = tween(300)) { it } + androidx.compose.animation.fadeIn()) togetherWith
-                                    (androidx.compose.animation.slideOutHorizontally(animationSpec = tween(300)) { -it } + androidx.compose.animation.fadeOut())
-                        }
-                        else -> {
-                            androidx.compose.animation.fadeIn(animationSpec = tween(200)) togetherWith
-                                    androidx.compose.animation.fadeOut(animationSpec = tween(200))
-                        }
-                    }
-                },
-                label = "trackAlbumArtTransition"
-            ) { targetTrack ->
-                Box(
-                    modifier = Modifier.size(340.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // Layer 1: Peeking blurred background discs
-                    AsyncImage(
-                        model = targetTrack.finalCover,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .offset(x = (-40).dp)
-                            .size(240.dp)
-                            .clip(CircleShape)
-                            .blur(20.dp)
-                            .background(Color.White.copy(alpha = 0.1f)),
-                        alpha = 0.35f
-                    )
-
-                    AsyncImage(
-                        model = targetTrack.finalCover,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .offset(x = 40.dp)
-                            .size(240.dp)
-                            .clip(CircleShape)
-                            .blur(20.dp)
-                            .background(Color.White.copy(alpha = 0.1f)),
-                        alpha = 0.35f
-                    )
-
-                    // Layer 2: Outer glass ring
-                    Box(
-                        modifier = Modifier
-                            .size(300.dp)
-                            .background(GlassSurface, CircleShape)
-                            .border(1.dp, GlassBorder, CircleShape)
-                    )
-
-                    // Layer 3: Progress arc
-                    Canvas(
-                        modifier = Modifier.size(298.dp)
-                    ) {
-                        drawCircle(
-                            color = GlassBorder.copy(alpha = 0.2f),
-                            style = Stroke(width = 4.dp.toPx())
-                        )
-                        drawArc(
-                            color = AccentBlueProgress,
-                            startAngle = -90f,
-                            sweepAngle = 360f * progressFraction,
-                            useCenter = false,
-                            style = Stroke(width = 4.dp.toPx())
-                        )
-                    }
-
-                    // Layer 4: Central rotating album art
-                    AsyncImage(
-                        model = targetTrack.finalCover,
-                        contentDescription = "Album Art",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(220.dp)
-                            .rotate(currentRotation)
-                            .clip(CircleShape)
-                            .border(2.dp, GlassBorder, CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = {
-                                    com.snitrix.snitify.ui.theme.ThemeManager.setThumbnailRotationEnabled(!thumbnailRotationEnabled)
-                                }
-                            )
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Draggable seek slider
-            var sliderPosition by remember { mutableStateOf<Float?>(null) }
-            val currentSliderValue = sliderPosition ?: progressFraction
-
-            if (wavySliderEnabled) {
-                com.snitrix.snitify.ui.component.WavySlider(
-                    value = currentSliderValue,
-                    onValueChange = { sliderPosition = it },
-                    onValueChangeFinished = {
-                        sliderPosition?.let { viewModel.seekTo(it) }
-                        sliderPosition = null
-                    },
-                    colors = SliderDefaults.colors(
-                        activeTrackColor = appColors.primaryAccent,
-                        inactiveTrackColor = GlassBorder.copy(alpha = 0.3f),
-                        thumbColor = TextPrimary
-                    ),
-                    isPlaying = isPlaying,
-                    modifier = Modifier.fillMaxWidth(0.9f)
-                )
-            } else {
-                Slider(
-                    value = currentSliderValue,
-                    onValueChange = { sliderPosition = it },
-                    onValueChangeFinished = {
-                        sliderPosition?.let { viewModel.seekTo(it) }
-                        sliderPosition = null
-                    },
-                    colors = SliderDefaults.colors(
-                        activeTrackColor = appColors.primaryAccent,
-                        inactiveTrackColor = GlassBorder.copy(alpha = 0.3f),
-                        thumbColor = TextPrimary
-                    ),
-                    modifier = Modifier.fillMaxWidth(0.9f)
-                )
-            }
-
-            // Progress and Duration labels
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth(0.9f)
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = progressStr,
-                    color = TextSecondary,
-                    fontSize = 12.sp
-                )
-                Text(
-                    text = durationStr,
-                    color = TextSecondary,
-                    fontSize = 12.sp
-                )
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Playback Controls Row
-            Row(
-                modifier = Modifier.fillMaxWidth(0.85f),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Shuffle Button
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .clickable(
                             onClick = {
-                                val enabled = viewModel.toggleShuffle()
-                                Toast.makeText(context, if (enabled) "Shuffle on" else "Shuffle off", Toast.LENGTH_SHORT).show()
+                                viewModel.toggleLike(track)
+                                Toast.makeText(
+                                    context,
+                                    if (!isLiked) "Added to Liked Songs" else "Removed from Liked Songs",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             },
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
@@ -466,17 +376,121 @@ fun NowPlayingScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        painter = painterResource(id = R.drawable.ic_shuffle),
-                        contentDescription = "Shuffle",
-                        tint = if (shuffleEnabled) appColors.primaryAccent else TextSecondary,
-                        modifier = Modifier.size(22.dp)
+                        painter = painterResource(
+                            id = if (isLiked) R.drawable.encore_icon_heart_active_24 else R.drawable.encore_icon_heart_24
+                        ),
+                        contentDescription = "Favorite",
+                        tint = if (isLiked) SpotifyGreen else Color.White,
+                        modifier = Modifier.size(28.dp)
                     )
                 }
+            }
 
-                // Skip Previous
+            Spacer(modifier = Modifier.height(if (lyricsEnabled) 6.dp else 14.dp))
+
+            // ─── 4. SEEK BAR & TIMESTAMPS (Screenshot 2: Authentic Spotify Slider) ─────────
+            var sliderPosition by remember { mutableStateOf<Float?>(null) }
+            val currentSliderValue = sliderPosition ?: progressFraction
+
+            // Compute scrub timestamp for live timestamps & live lyrics scrolling
+            val scrubPositionMs = sliderPosition?.let { (it * effectiveDurationMs).toLong() }
+            val effectiveProgressMs = scrubPositionMs ?: liveProgressMs
+            val displayProgressSec = (effectiveProgressMs / 1000).coerceAtLeast(0)
+            val displayProgressStr = String.format("%d:%02d", displayProgressSec / 60, displayProgressSec % 60)
+
+            SpotifySlider(
+                value = currentSliderValue,
+                onValueChange = { sliderPosition = it },
+                onValueChangeFinished = {
+                    sliderPosition?.let { viewModel.seekTo(it) }
+                    sliderPosition = null
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            // Timestamps below slider
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = displayProgressStr,
+                    color = TextSubtle,
+                    fontSize = 12.sp
+                )
+                Text(
+                    text = durationStr,
+                    color = TextSubtle,
+                    fontSize = 12.sp
+                )
+            }
+
+            Spacer(modifier = Modifier.height(if (lyricsEnabled) 6.dp else if (screenHeight < 720.dp) 16.dp else 24.dp))
+
+            // ─── 5. PLAYBACK CONTROLS ROW (Screenshot 1) ──────────────────────────────────
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Item 1: Dynamic Shuffle & Repeat Button (Leftmost)
+                val isModeActive = playbackMode != PlaybackMode.NORMAL
+                val modeIcon = when (playbackMode) {
+                    PlaybackMode.NORMAL -> R.drawable.encore_icon_shuffle_24
+                    PlaybackMode.SHUFFLE -> R.drawable.encore_icon_shuffle_24
+                    PlaybackMode.REPEAT_ALL -> R.drawable.encore_icon_repeat_24
+                    PlaybackMode.REPEAT_ONE -> R.drawable.encore_icon_repeat_once_24
+                }
+                val modeTint = if (isModeActive) SpotifyGreen else TextSubtle
+
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
+                        .clickable(
+                            onClick = {
+                                val newMode = viewModel.cyclePlaybackMode()
+                                val feedback = when (newMode) {
+                                    PlaybackMode.NORMAL -> "Playback sequential"
+                                    PlaybackMode.SHUFFLE -> "Shuffle on"
+                                    PlaybackMode.REPEAT_ALL -> "Repeat all on"
+                                    PlaybackMode.REPEAT_ONE -> "Repeat track on"
+                                }
+                                Toast.makeText(context, feedback, Toast.LENGTH_SHORT).show()
+                            },
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = modeIcon),
+                            contentDescription = "Playback mode",
+                            tint = modeTint,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        if (isModeActive) {
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(3.5.dp)
+                                    .clip(CircleShape)
+                                    .background(SpotifyGreen)
+                            )
+                        }
+                    }
+                }
+
+                // Item 2: Skip Previous
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
                         .clickable(
                             onClick = { viewModel.playPrevious(forcePrev = true) },
                             interactionSource = remember { MutableInteractionSource() },
@@ -485,44 +499,52 @@ fun NowPlayingScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        painter = painterResource(id = R.drawable.ic_skip_previous),
+                        painter = painterResource(id = R.drawable.encore_icon_skip_back_24),
                         contentDescription = "Previous",
-                        tint = TextPrimary,
-                        modifier = Modifier.size(28.dp)
+                        tint = Color.White,
+                        modifier = Modifier.size(32.dp)
                     )
                 }
 
-                // Play / Pause Circle
+                // Item 3: Play / Pause Center Circle (Solid white circle with black icon)
                 Box(
                     modifier = Modifier
-                        .size(56.dp)
+                        .size(64.dp)
                         .clip(CircleShape)
-                        .background(TextPrimary)
+                        .background(Color.White)
                         .clickable { viewModel.togglePlay() },
                     contentAlignment = Alignment.Center
                 ) {
-                    if (isTrackLoading || sliderPosition != null) {
-                        androidx.compose.material3.CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
+                    val isCurrentlyLoading = isTrackLoading && (isPlaying || PlaybackManager.isPlayRequested)
+                    if (isCurrentlyLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(52.dp),
                             color = Color.Black,
+                            trackColor = Color.Black.copy(alpha = 0.12f),
                             strokeWidth = 2.5.dp
+                        )
+                        Icon(
+                            painter = painterResource(id = R.drawable.encore_icon_pause_24),
+                            contentDescription = "Pause",
+                            tint = Color.Black,
+                            modifier = Modifier.size(24.dp)
                         )
                     } else {
                         Icon(
                             painter = painterResource(
-                                id = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play
+                                id = if (isPlaying) R.drawable.encore_icon_pause_24 else R.drawable.encore_icon_play_24
                             ),
                             contentDescription = "Play/Pause",
                             tint = Color.Black,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(28.dp)
                         )
                     }
                 }
 
-                // Skip Next
+                // Item 4: Skip Next
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .clickable(
                             onClick = { viewModel.playNext(forceNext = true) },
                             interactionSource = remember { MutableInteractionSource() },
@@ -531,239 +553,101 @@ fun NowPlayingScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        painter = painterResource(id = R.drawable.ic_skip_next),
+                        painter = painterResource(id = R.drawable.encore_icon_skip_forward_24),
                         contentDescription = "Next",
-                        tint = TextPrimary,
-                        modifier = Modifier.size(28.dp)
+                        tint = Color.White,
+                        modifier = Modifier.size(32.dp)
                     )
                 }
 
-                // Repeat Button
+                // Item 5: Sleep Timer (Stopwatch icon at Rightmost)
+                val isTimerActive = sleepTimerMinutes != null || isSleepTimerEndOfTrack
+                val timerTint = if (isTimerActive) SpotifyGreen else TextSubtle
+
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .clickable(
-                            onClick = {
-                                val enabled = viewModel.toggleRepeat()
-                                Toast.makeText(context, if (enabled) "Repeat on" else "Repeat off", Toast.LENGTH_SHORT).show()
-                            },
+                            onClick = { showSleepTimerDialog = true },
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_repeat),
-                        contentDescription = "Repeat",
-                        tint = if (repeatEnabled) appColors.primaryAccent else TextSecondary,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_timer),
+                            contentDescription = "Sleep timer",
+                            tint = timerTint,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        if (isTimerActive) {
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(3.5.dp)
+                                    .clip(CircleShape)
+                                    .background(SpotifyGreen)
+                            )
+                        }
+                    }
                 }
+            }
+
+            // ─── 6. EMBEDDED LYRICS SECTION (Circled Region in Screenshot 1) ──────────
+            if (lyricsEnabled) {
+                Spacer(modifier = Modifier.height(4.dp))
+                EmbeddedLyricsCard(
+                    lyricsState = lyricsState,
+                    currentProgressMs = liveProgressMs,
+                    onSeekTo = { seekMs ->
+                        viewModel.seekToMs(seekMs)
+                    },
+                    isScrubbing = sliderPosition != null,
+                    scrubPositionMs = scrubPositionMs,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
 
+    // ─── 7. BOTTOM SHEETS & MODALS ───────────────────────────────────────────────────
+
+    // Three-Dot Options Menu
     if (showMenuDialog) {
-        val trackProgress = downloadProgress[track.id]
-        val isDownloaded = downloadedTracks.any { it.id == track.id }
-        val currentStatus = trackProgress?.status ?: com.snitrix.snitify.playback.DownloadStatus.IDLE
-        val isDownloading = currentStatus == com.snitrix.snitify.playback.DownloadStatus.DOWNLOADING
-            || currentStatus == com.snitrix.snitify.playback.DownloadStatus.PENDING
-        val pct = trackProgress?.percent ?: 0
-
-        AlertDialog(
-            onDismissRequest = { showMenuDialog = false },
-            title = { Text(text = track.title, color = TextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(text = track.artist, color = TextSecondary, fontSize = 14.sp)
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Download Action Row (Hidden if already downloaded or local file)
-                    val isLocalFile = track.id.startsWith("content://") || track.id.startsWith("/")
-                    if (!isDownloaded && !isLocalFile) {
-                        if (isDownloading) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "Downloading... $pct%",
-                                        color = appColors.primaryAccent,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "Cancel",
-                                        color = Color(0xFFFF5252),
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.clickable {
-                                            viewModel.cancelDownload(track.id)
-                                            showMenuDialog = false
-                                        }
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                androidx.compose.material3.LinearProgressIndicator(
-                                    progress = { pct / 100f },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(3.dp)),
-                                    color = appColors.primaryAccent,
-                                    trackColor = Color(0xFF333333)
-                                )
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        viewModel.downloadTrack(track)
-                                        showMenuDialog = false
-                                    }
-                                    .padding(vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_download),
-                                    contentDescription = null,
-                                    tint = appColors.primaryAccent,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = "Download Track",
-                                    color = TextPrimary,
-                                    fontSize = 16.sp
-                                )
-                            }
-                        }
-
-                        Divider(color = DividerColor, thickness = 0.5.dp)
-                    }
-
-                    // Add to Playlist Row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                showMenuDialog = false
-                                showPlaylistSelectDialog = true
-                            }
-                            .padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_library),
-                            contentDescription = null,
-                            tint = appColors.primaryAccent,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = "Add to Playlist",
-                            color = TextPrimary,
-                            fontSize = 16.sp
-                        )
-                    }
-                }
+        PlayerOptionsMenuBottomSheet(
+            song = track,
+            viewModel = viewModel,
+            showLyricsToggle = true,
+            onAddToPlaylist = {
+                showMenuDialog = false
+                showPlaylistSelectDialog = true
             },
-            confirmButton = {
-                Button(
-                    onClick = { showMenuDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primaryAccent)
-                ) {
-                    Text("Close", color = Color.White)
-                }
+            onOpenSleepTimer = {
+                showMenuDialog = false
+                showSleepTimerDialog = true
             },
-            containerColor = BackgroundBlack,
-            modifier = Modifier.border(1.dp, GlassBorder, RoundedCornerShape(28.dp))
+            onDismiss = { showMenuDialog = false }
         )
     }
 
+    // Save To Playlist Bottom Sheet
     if (showPlaylistSelectDialog) {
-        AlertDialog(
-            onDismissRequest = { showPlaylistSelectDialog = false },
-            title = { Text("Add to Playlist", color = TextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(250.dp)
-                ) {
-                    if (playlists.isEmpty()) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = "No playlists found.\nCreate a playlist in My Library.",
-                                color = TextSecondary,
-                                fontSize = 14.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    } else {
-                        LazyColumn(modifier = Modifier.fillMaxSize()) {
-                            items(playlists, key = { it.id }) { playlist ->
-                                val plSongs = remember(playlist.id) { viewModel.getPlaylistSongs(playlist.id) }
-                                val isAlreadyIn = plSongs.any { it.id == track.id }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable(enabled = isAlreadyIn == false) {
-                                            viewModel.addSongToPlaylist(playlist.id, track)
-                                            showPlaylistSelectDialog = false
-                                            Toast.makeText(context, "Added to playlist", Toast.LENGTH_SHORT).show()
-                                        }
-                                        .padding(vertical = 12.dp, horizontal = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_library),
-                                        contentDescription = null,
-                                        tint = if (isAlreadyIn) TextSecondary.copy(alpha = 0.4f) else TextSecondary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Text(
-                                        text = playlist.name,
-                                        color = if (isAlreadyIn) TextSecondary.copy(alpha = 0.5f) else TextPrimary,
-                                        fontSize = 16.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (isAlreadyIn) {
-                                        Text(
-                                            text = "✓ Already Added",
-                                            color = appColors.primaryAccent.copy(alpha = 0.6f),
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                                Divider(color = DividerColor, thickness = 0.5.dp)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showPlaylistSelectDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primaryAccent)
-                ) {
-                    Text("Cancel", color = Color.White)
-                }
-            },
-            containerColor = BackgroundBlack,
-            modifier = Modifier.border(1.dp, GlassBorder, RoundedCornerShape(28.dp))
+        SaveToPlaylistBottomSheet(
+            song = track,
+            viewModel = viewModel,
+            onDismiss = { showPlaylistSelectDialog = false }
+        )
+    }
+
+    // Sleep Timer Bottom Sheet
+    if (showSleepTimerDialog) {
+        SleepTimerBottomSheet(
+            viewModel = viewModel,
+            onDismiss = { showSleepTimerDialog = false }
         )
     }
 }

@@ -1,70 +1,74 @@
 package com.snitrix.snitify.utils
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.net.Uri
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.FileOutputStream
+/**
+ * Transforms low-res thumbnail URLs (from YouTube Music API / Google UserContent)
+ * into high-resolution (1080x1080 / 544x544) crisp album art.
+ */
+fun String.toHighResThumbnail(size: Int = 1080): String {
+    if (this.isBlank()) return this
 
-object ImageUtils {
-
-    fun isValidImageFormat(context: Context, uri: Uri): Boolean {
-        val type = context.contentResolver.getType(uri) ?: ""
-        return type.startsWith("image/") && (
-            type.contains("jpeg") || 
-            type.contains("jpg") || 
-            type.contains("png") || 
-            type.contains("webp")
-        )
+    // Handle Google User Content URLs (lh3.googleusercontent.com, yt3.googleusercontent.com, etc.)
+    // YouTube Music returns low-res params like =w60-h60-l90-rj, =w120-h120-l90-rj, =s120, etc.
+    if (this.contains("googleusercontent.com")) {
+        val base = this.substringBefore("=w").substringBefore("=s")
+        return "$base=w$size-h$size-p-l90-rj"
     }
 
-    fun loadUriToBitmap(context: Context, uri: Uri): Bitmap? {
-        return try {
-            context.contentResolver.openInputStream(uri).use { stream ->
-                BitmapFactory.decodeStream(stream)
-            }
-        } catch (e: Exception) {
-            null
-        }
+    // Handle yt3.ggpht.com URLs
+    if (this.contains("ggpht.com")) {
+        val base = this.substringBefore("=s").substringBefore("=w")
+        return "$base=s$size-c"
     }
 
-    fun cropToSquare(bitmap: Bitmap): Bitmap {
-        val size = Math.min(bitmap.width, bitmap.height)
-        val x = (bitmap.width - size) / 2
-        val y = (bitmap.height - size) / 2
-        return Bitmap.createBitmap(bitmap, x, y, size, size)
+    // Handle YouTube Video Thumbnails (img.youtube.com / i.ytimg.com)
+    // Replace hqdefault.jpg, mqdefault.jpg, default.jpg, sddefault.jpg with maxresdefault.jpg
+    if (this.contains("youtube.com/vi/") || this.contains("ytimg.com/vi/")) {
+        return this
+            .replace("/hqdefault.jpg", "/maxresdefault.jpg")
+            .replace("/mqdefault.jpg", "/maxresdefault.jpg")
+            .replace("/default.jpg", "/maxresdefault.jpg")
+            .replace("/sddefault.jpg", "/maxresdefault.jpg")
     }
 
-    fun compressBitmapToBytes(bitmap: Bitmap, maxBytes: Int = 102400): ByteArray {
-        var quality = 100
-        var stream = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream)
-        while (stream.toByteArray().size > maxBytes && quality > 10) {
-            quality -= 8
-            stream = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream)
-        }
-        return stream.toByteArray()
+    return this
+}
+
+/**
+ * Returns a high-res YouTube video thumbnail URL for an 11-character video ID.
+ */
+fun getYouTubeHighResThumbnail(videoId: String): String {
+    return "https://i.ytimg.com/vi/$videoId/maxresdefault.jpg"
+}
+
+/**
+ * Transforms thumbnail URLs into bandwidth-friendly low-resolution (226x226) format
+ * for fast searches, lightweight playlist imports, and list scrolling.
+ */
+fun String.toLowResThumbnail(size: Int = 226): String {
+    if (this.isBlank()) return this
+
+    if (this.contains("googleusercontent.com")) {
+        val base = this.substringBefore("=w").substringBefore("=s")
+        return "$base=w$size-h$size-l90-rj"
     }
 
-    fun savePlaylistLogo(context: Context, uri: Uri): String? {
-        val bitmap = loadUriToBitmap(context, uri) ?: return null
-        val squareBitmap = cropToSquare(bitmap)
-        val compressedBytes = compressBitmapToBytes(squareBitmap)
-
-        return try {
-            val logosDir = File(context.filesDir, "playlist_logos")
-            if (!logosDir.exists()) logosDir.mkdirs()
-
-            val logoFile = File(logosDir, "logo_${System.currentTimeMillis()}.jpg")
-            FileOutputStream(logoFile).use { out ->
-                out.write(compressedBytes)
-            }
-            logoFile.absolutePath
-        } catch (e: Exception) {
-            null
-        }
+    if (this.contains("ggpht.com")) {
+        val base = this.substringBefore("=s").substringBefore("=w")
+        return "$base=s$size-c"
     }
+
+    if (this.contains("youtube.com/vi/") || this.contains("ytimg.com/vi/")) {
+        return this
+            .replace("/maxresdefault.jpg", "/hqdefault.jpg")
+            .replace("/sddefault.jpg", "/hqdefault.jpg")
+    }
+
+    return this
+}
+
+/**
+ * Returns a low-res YouTube video thumbnail URL for search lists and feeds.
+ */
+fun getYouTubeLowResThumbnail(videoId: String): String {
+    return "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
 }

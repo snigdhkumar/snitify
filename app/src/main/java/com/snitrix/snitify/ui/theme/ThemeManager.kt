@@ -87,6 +87,7 @@ object ThemeManager {
     private const val KEY_WAVY_SLIDER = "wavy_slider_enabled"
     private const val KEY_BG_STYLE = "player_bg_style"
     private const val KEY_THUMBNAIL_ROTATION = "thumbnail_rotation_enabled"
+    private const val KEY_LYRICS_ENABLED = "now_playing_lyrics_enabled"
 
     private var prefs: SharedPreferences? = null
 
@@ -105,6 +106,9 @@ object ThemeManager {
     private val _playerBgStyle = MutableStateFlow(PlayerBackgroundStyle.DYNAMIC_GRADIENT)
     val playerBgStyle: StateFlow<PlayerBackgroundStyle> = _playerBgStyle.asStateFlow()
 
+    private val _lyricsEnabled = MutableStateFlow(true)
+    val lyricsEnabled: StateFlow<Boolean> = _lyricsEnabled.asStateFlow()
+
     fun init(context: Context) {
         if (prefs == null) {
             prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -122,6 +126,9 @@ object ThemeManager {
             val bgKey = prefs?.getString(KEY_BG_STYLE, PlayerBackgroundStyle.DYNAMIC_GRADIENT.key) ?: PlayerBackgroundStyle.DYNAMIC_GRADIENT.key
             val bgStyle = PlayerBackgroundStyle.entries.firstOrNull { it.key == bgKey } ?: PlayerBackgroundStyle.DYNAMIC_GRADIENT
             _playerBgStyle.value = bgStyle
+
+            val lyrics = prefs?.getBoolean(KEY_LYRICS_ENABLED, true) ?: true
+            _lyricsEnabled.value = lyrics
         }
     }
 
@@ -143,6 +150,11 @@ object ThemeManager {
     fun setPlayerBgStyle(style: PlayerBackgroundStyle) {
         prefs?.edit()?.putString(KEY_BG_STYLE, style.key)?.apply()
         _playerBgStyle.value = style
+    }
+
+    fun setLyricsEnabled(enabled: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_LYRICS_ENABLED, enabled)?.apply()
+        _lyricsEnabled.value = enabled
     }
 
     private fun setThemeInternal(theme: AppTheme) {

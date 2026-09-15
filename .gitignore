@@ -76,3 +76,6 @@ implementation_plan.md
 walkthrough.md
 *.tmp
 *.bak
+__pycache__/
+*.pyc
+README.md

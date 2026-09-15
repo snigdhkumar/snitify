@@ -1,9 +1,15 @@
 package com.snitrix.snitify.ui.screens
 
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,9 +50,11 @@ import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
+import com.snitrix.snitify.ui.component.TransparentDialogSystemBars
 import com.snitrix.snitify.ui.theme.BackgroundBlack
 import com.snitrix.snitify.ui.theme.DividerColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,27 +70,44 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.snitrix.snitify.ui.component.SpotifyAsyncImage
 import com.snitrix.snitify.R
 import com.snitrix.snitify.data.db.Playlist
 import com.snitrix.snitify.data.model.Song
-import com.snitrix.snitify.ui.theme.BackgroundBlack
-import com.snitrix.snitify.ui.theme.DividerColor
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import com.snitrix.snitify.ui.theme.SpotifyBlack
+import com.snitrix.snitify.ui.theme.SpotifyBorderGrey
+import com.snitrix.snitify.ui.theme.SpotifyCardGrey
+import com.snitrix.snitify.ui.theme.SpotifyDarkGrey
+import com.snitrix.snitify.ui.theme.SpotifyGreen
+import com.snitrix.snitify.ui.theme.SpotifyLikedPurpleBottom
+import com.snitrix.snitify.ui.theme.SpotifyLikedPurpleTop
+import com.snitrix.snitify.ui.theme.SpotifyLocalGoldBottom
+import com.snitrix.snitify.ui.theme.SpotifyLocalGoldTop
+import com.snitrix.snitify.ui.theme.SpotifyTextSubdued
 import com.snitrix.snitify.ui.theme.GlassBorder
 import com.snitrix.snitify.ui.theme.GlassSurface
-import com.snitrix.snitify.ui.theme.LocalAppThemeColors
 import com.snitrix.snitify.ui.theme.TextPrimary
 import com.snitrix.snitify.ui.theme.TextSecondary
+import com.snitrix.snitify.ui.theme.LocalAppThemeColors
 import com.snitrix.snitify.ui.viewmodel.MusicViewModel
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     viewModel: MusicViewModel,
     onOpenSearch: (Long) -> Unit,
+    onOpenProfile: () -> Unit = {},
     modifier: Modifier = Modifier,
     isSearchActive: Boolean = false
 ) {
@@ -148,10 +173,11 @@ fun LibraryScreen(
                 onBack = { viewModel.selectLibraryCategory(null) }
             )
         } else if (cat == "device_media") {
-            DeviceMediaScreen(
+            CategoryDetailsScreen(
+                categoryType = CategoryType.LOCAL_FILES,
                 viewModel = viewModel,
-                deviceSongs = deviceSongs,
-                onBack = { viewModel.selectLibraryCategory(null) }
+                onBack = { viewModel.selectLibraryCategory(null) },
+                onOpenSearch = onOpenSearch
             )
         } else {
             MainMetrolistMinimalLibraryView(
@@ -159,32 +185,228 @@ fun LibraryScreen(
                 activeCategory = activeCategory,
                 onCategoryChange = { viewModel.selectLibraryCategory(it) },
                 onPlaylistClick = { viewModel.selectPlaylist(it) },
+                onOpenProfile = onOpenProfile,
                 modifier = modifier
             )
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private sealed class LibraryEntry {
+    abstract val id: String
+    abstract val title: String
+    abstract val isPinned: Boolean
+
+    data class LikedSongs(val count: Int, override val isPinned: Boolean) : LibraryEntry() {
+        override val id = "library_liked_songs"
+        override val title = "Liked Songs"
+    }
+
+    data class DownloadedSongs(val count: Int, override val isPinned: Boolean) : LibraryEntry() {
+        override val id = "library_downloaded_songs"
+        override val title = "Downloaded Songs"
+    }
+
+    data class DeviceMedia(val count: Int, override val isPinned: Boolean = true) : LibraryEntry() {
+        override val id = "library_local_files"
+        override val title = "Local files"
+    }
+
+    data class UserPlaylist(val playlist: Playlist, val songCount: Int, override val isPinned: Boolean) : LibraryEntry() {
+        override val id = "library_pl_${playlist.id}"
+        override val title = playlist.name
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun MainMetrolistMinimalLibraryView(
     viewModel: MusicViewModel,
     activeCategory: String?,
     onCategoryChange: (String?) -> Unit,
     onPlaylistClick: (Playlist) -> Unit,
+    onOpenProfile: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val playlists by viewModel.playlists.collectAsState()
     val favorites by viewModel.favoriteTracks.collectAsState()
     val downloads by viewModel.downloadedTracks.collectAsState()
     val deviceSongs by viewModel.deviceSongs.collectAsState()
-    val mContext = androidx.compose.ui.platform.LocalContext.current
-    val appColors = LocalAppThemeColors.current
+    val playlistUpdateTrigger by viewModel.playlistUpdateTrigger.collectAsState()
+    val context = LocalContext.current
+
+    val prefs = remember(context) { context.getSharedPreferences("snitify_library_prefs", android.content.Context.MODE_PRIVATE) }
+    var sortOption by remember {
+        mutableStateOf(prefs.getString("library_sort_option", "adding_time_new_old") ?: "adding_time_new_old")
+    }
+    var showSortDialog by remember { mutableStateOf(false) }
+    var isGridView by remember {
+        mutableStateOf(prefs.getBoolean("library_grid_view", false))
+    }
+    var isLikedSongsPinned by remember {
+        mutableStateOf(prefs.getBoolean("pin_liked_songs", true))
+    }
+    var isDownloadsPinned by remember {
+        mutableStateOf(prefs.getBoolean("pin_downloaded_songs", true))
+    }
+    var isDeviceMediaPinned by remember {
+        mutableStateOf(prefs.getBoolean("pin_device_media", true))
+    }
+    var pinnedPlaylistIds by remember {
+        mutableStateOf<Set<String>>(prefs.getStringSet("pinned_playlist_ids", emptySet()) ?: emptySet())
+    }
+
+    var selectedFilter by remember { mutableStateOf<String?>(null) } // "Playlists", "Artists", "Downloaded"
+    var isSearchActive by remember { mutableStateOf(false) }
+    var searchFilterText by remember { mutableStateOf("") }
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var selectedPlaylistForMenu by remember { mutableStateOf<Playlist?>(null) }
+    var playlistToEdit by remember { mutableStateOf<Playlist?>(null) }
+    var playlistToDelete by remember { mutableStateOf<Playlist?>(null) }
+
+    var showLikedSongsMenu by remember { mutableStateOf(false) }
+    var showDownloadsMenu by remember { mutableStateOf(false) }
+    var showLocalFilesMenu by remember { mutableStateOf(false) }
+    var showClearFavoritesDialog by remember { mutableStateOf(false) }
+    var showDeleteDownloadsDialog by remember { mutableStateOf(false) }
+
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val searchFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(isSearchActive) {
+        if (isSearchActive) {
+            delay(80)
+            searchFocusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
+
+    BackHandler(enabled = isSearchActive) {
+        searchFilterText = ""
+        isSearchActive = false
+        keyboardController?.hide()
+    }
+
+    val uniqueArtists = remember(favorites, deviceSongs, sortOption) {
+        val list = (favorites.map { it.artist } + deviceSongs.map { it.artist })
+            .filter { it.isNotBlank() }
+            .distinct()
+        if (sortOption == "title_za") {
+            list.sortedDescending()
+        } else {
+            list.sorted()
+        }
+    }
+
+    val showLikedSongs = (selectedFilter == null || selectedFilter == "Playlists") &&
+            (searchFilterText.isEmpty() || "liked songs".contains(searchFilterText, ignoreCase = true))
+
+    val showDownloads = (selectedFilter == null || selectedFilter == "Downloaded") &&
+            (searchFilterText.isEmpty() || "downloaded songs".contains(searchFilterText, ignoreCase = true))
+
+    val showDeviceMedia = (selectedFilter == null || selectedFilter == "Playlists") &&
+            (searchFilterText.isEmpty() || "local files".contains(searchFilterText, ignoreCase = true) || "device".contains(searchFilterText, ignoreCase = true))
+
+    val showPlaylists = selectedFilter == null || selectedFilter == "Playlists" || selectedFilter == "Downloaded"
+
+    val filteredPlaylists = remember(playlists, searchFilterText) {
+        playlists.filter {
+            searchFilterText.isEmpty() || it.name.contains(searchFilterText, ignoreCase = true)
+        }
+    }
+
+    fun sortEntries(entries: List<LibraryEntry>, option: String): List<LibraryEntry> {
+        return when (option) {
+            "title_az" -> entries.sortedBy { it.title.dropWhile { c -> !c.isLetter() }.lowercase() }
+            "title_za" -> entries.sortedByDescending { it.title.dropWhile { c -> !c.isLetter() }.lowercase() }
+            "adding_time_old_new" -> {
+                entries.sortedWith { a, b ->
+                    val aId = when (a) {
+                        is LibraryEntry.LikedSongs -> 1L
+                        is LibraryEntry.DownloadedSongs -> 2L
+                        is LibraryEntry.DeviceMedia -> 3L
+                        is LibraryEntry.UserPlaylist -> a.playlist.id
+                    }
+                    val bId = when (b) {
+                        is LibraryEntry.LikedSongs -> 1L
+                        is LibraryEntry.DownloadedSongs -> 2L
+                        is LibraryEntry.DeviceMedia -> 3L
+                        is LibraryEntry.UserPlaylist -> b.playlist.id
+                    }
+                    aId.compareTo(bId)
+                }
+            }
+            else -> { // adding_time_new_old
+                entries.sortedWith { a, b ->
+                    val aId = when (a) {
+                        is LibraryEntry.LikedSongs -> Long.MAX_VALUE - 1
+                        is LibraryEntry.DownloadedSongs -> Long.MAX_VALUE - 2
+                        is LibraryEntry.DeviceMedia -> Long.MAX_VALUE - 3
+                        is LibraryEntry.UserPlaylist -> a.playlist.id
+                    }
+                    val bId = when (b) {
+                        is LibraryEntry.LikedSongs -> Long.MAX_VALUE - 1
+                        is LibraryEntry.DownloadedSongs -> Long.MAX_VALUE - 2
+                        is LibraryEntry.DeviceMedia -> Long.MAX_VALUE - 3
+                        is LibraryEntry.UserPlaylist -> b.playlist.id
+                    }
+                    bId.compareTo(aId)
+                }
+            }
+        }
+    }
+
+    val libraryEntries = remember(
+        showLikedSongs, isLikedSongsPinned, favorites.size,
+        showDownloads, isDownloadsPinned, downloads.size,
+        showDeviceMedia, isDeviceMediaPinned, deviceSongs.size,
+        showPlaylists, filteredPlaylists, pinnedPlaylistIds,
+        sortOption
+    ) {
+        val pinned = mutableListOf<LibraryEntry>()
+        val unpinned = mutableListOf<LibraryEntry>()
+
+        if (showLikedSongs) {
+            if (isLikedSongsPinned) pinned.add(LibraryEntry.LikedSongs(favorites.size, true))
+            else unpinned.add(LibraryEntry.LikedSongs(favorites.size, false))
+        }
+        if (showDownloads) {
+            if (isDownloadsPinned) pinned.add(LibraryEntry.DownloadedSongs(downloads.size, true))
+            else unpinned.add(LibraryEntry.DownloadedSongs(downloads.size, false))
+        }
+        if (showDeviceMedia) {
+            if (isDeviceMediaPinned) pinned.add(LibraryEntry.DeviceMedia(deviceSongs.size, true))
+            else unpinned.add(LibraryEntry.DeviceMedia(deviceSongs.size, false))
+        }
+        if (showPlaylists) {
+            filteredPlaylists.forEach { pl ->
+                val count = com.snitrix.snitify.data.db.DatabaseManager.getPlaylistSongs(pl.id).size
+                if (pinnedPlaylistIds.contains(pl.id.toString())) {
+                    pinned.add(LibraryEntry.UserPlaylist(pl, count, true))
+                } else {
+                    unpinned.add(LibraryEntry.UserPlaylist(pl, count, false))
+                }
+            }
+        }
+
+        val sortedPinned = sortEntries(pinned, sortOption)
+        val sortedUnpinned = sortEntries(unpinned, sortOption)
+
+        sortedPinned + sortedUnpinned
+    }
+
+    val sortLabel = when (sortOption) {
+        "adding_time_new_old" -> "Newest First"
+        "adding_time_old_new" -> "Oldest First"
+        "title_az" -> "Name A→Z"
+        "title_za" -> "Name Z→A"
+        else -> "Recents"
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(appColors.background)
+            .background(SpotifyBlack)
     ) {
         Column(
             modifier = Modifier
@@ -192,183 +414,1657 @@ fun MainMetrolistMinimalLibraryView(
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp)
         ) {
-            // Minimal Top Header with Title "Library" only
+            // ── Top Header matching Spotify ──────────────────────────────────
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 14.dp),
+                    .padding(top = 16.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                com.snitrix.snitify.ui.component.ProfileAvatarButton(
+                    onClick = onOpenProfile,
+                    modifier = Modifier.size(34.dp)
+                )
+
+                Spacer(modifier = Modifier.width(12.dp))
+
                 Text(
-                    text = "Library",
-                    color = TextPrimary,
-                    fontSize = 30.sp,
+                    text = "Your Library",
+                    color = Color.White,
+                    fontSize = 24.sp,
                     fontWeight = FontWeight.Bold
                 )
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                IconButton(onClick = {
+                    isSearchActive = !isSearchActive
+                    if (!isSearchActive) {
+                        searchFilterText = ""
+                        keyboardController?.hide()
+                    }
+                }) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.encore_icon_search_24),
+                        contentDescription = "Search Library",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                IconButton(onClick = { showCreatePlaylistDialog = true }) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.encore_icon_plus_24),
+                        contentDescription = "Create Playlist",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
 
-            // Grid Items: Liked, Downloaded, Playlists, Device Media
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+            // ── Inline Search Field ─────────────────────────────────────────
+            if (isSearchActive) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(SpotifyCardGrey)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.encore_icon_search_24),
+                        contentDescription = null,
+                        tint = SpotifyTextSubdued,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    BasicTextField(
+                        value = searchFilterText,
+                        onValueChange = { searchFilterText = it },
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(searchFocusRequester),
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp),
+                        cursorBrush = SolidColor(SpotifyGreen),
+                        decorationBox = { innerTextField ->
+                            if (searchFilterText.isEmpty()) {
+                                Text("Find in Your Library", color = SpotifyTextSubdued, fontSize = 14.sp)
+                            }
+                            innerTextField()
+                        }
+                    )
+                    if (searchFilterText.isNotEmpty()) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_close),
+                            contentDescription = "Clear",
+                            tint = SpotifyTextSubdued,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clickable { searchFilterText = "" }
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Cancel",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.clickable {
+                            searchFilterText = ""
+                            isSearchActive = false
+                            keyboardController?.hide()
+                        }
+                    )
+                }
+            }
+
+            // ── Filter Chips Row ────────────────────────────────────────────
+            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .weight(1f),
-                contentPadding = PaddingValues(bottom = 160.dp, top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Card 1: Liked (Favorites)
-                item {
-                    Column(
+                if (selectedFilter != null) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onCategoryChange("favorites") }
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(SpotifyCardGrey)
+                            .clickable { selectedFilter = null }
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(140.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(GlassSurface)
-                                .border(1.dp, GlassBorder, RoundedCornerShape(16.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            androidx.compose.foundation.Image(
-                                painter = painterResource(id = R.drawable.favourites),
-                                contentDescription = "Favorites",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Favorites",
-                            color = TextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${favorites.size} songs",
-                            color = TextSecondary,
-                            fontSize = 12.sp
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_close),
+                            contentDescription = "Clear filter",
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                 }
-
-                // Card 2: Downloaded
-                item {
-                    Column(
+                val filters = listOf("Playlists", "Artists", "Downloaded")
+                filters.forEach { filter ->
+                    val isSelected = selectedFilter == filter
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onCategoryChange("downloads") }
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (isSelected) SpotifyGreen else SpotifyCardGrey)
+                            .clickable {
+                                selectedFilter = if (isSelected) null else filter
+                            }
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(140.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(GlassSurface)
-                                .border(1.dp, GlassBorder, RoundedCornerShape(16.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            androidx.compose.foundation.Image(
-                                painter = painterResource(id = R.drawable.downloads),
-                                contentDescription = "Downloads",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Downloads",
-                            color = TextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${downloads.size} songs",
-                            color = TextSecondary,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-
-                // Card 3: Dedicated Playlists Button (Opens PlaylistsCategoryScreen)
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onCategoryChange("playlists") }
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(140.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(GlassSurface)
-                                .border(1.dp, GlassBorder, RoundedCornerShape(16.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            androidx.compose.foundation.Image(
-                                painter = painterResource(id = R.drawable.playlist),
-                                contentDescription = "Playlists",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Playlists",
-                            color = TextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${playlists.size} playlists",
-                            color = TextSecondary,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-
-                // Card 4: Device Media (Opens DeviceMediaScreen matching screenshots)
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onCategoryChange("device_media") }
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(140.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(GlassSurface)
-                                .border(1.dp, GlassBorder, RoundedCornerShape(16.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            androidx.compose.foundation.Image(
-                                painter = painterResource(id = R.drawable.device_media),
-                                contentDescription = "Device Media",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Device Media",
-                            color = TextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${deviceSongs.size} track(s)",
-                            color = TextSecondary,
-                            fontSize = 12.sp
+                            text = filter,
+                            color = if (isSelected) SpotifyBlack else Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
             }
+
+            // ── Sort & Arrangement Row ───────────────────────────────────────
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable { showSortDialog = true }
+                        .padding(vertical = 4.dp, horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.encore_icon_sort_by_16),
+                        contentDescription = "Sort",
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = sortLabel,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                IconButton(
+                    onClick = {
+                        isGridView = !isGridView
+                        prefs.edit().putBoolean("library_grid_view", isGridView).apply()
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            id = if (isGridView) R.drawable.encore_icon_list_view_16 else R.drawable.encore_icon_grid_view_16
+                        ),
+                        contentDescription = if (isGridView) "Show List view" else "Show Grid view",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            // ── Library Content List or Grid ─────────────────────────────────
+            if (selectedFilter == "Artists") {
+                val filteredArtists = uniqueArtists.filter {
+                    searchFilterText.isEmpty() || it.contains(searchFilterText, ignoreCase = true)
+                }
+                if (isGridView) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .weight(1f),
+                        contentPadding = PaddingValues(bottom = 160.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        items(filteredArtists, key = { "artist_grid_" + it }) { artistName ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onCategoryChange("playlists") }
+                                    .padding(4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f)
+                                        .clip(CircleShape)
+                                        .background(SpotifyCardGrey),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = artistName.take(1).uppercase(),
+                                        color = Color.White,
+                                        fontSize = 32.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = artistName,
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Artist",
+                                    color = SpotifyTextSubdued,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .weight(1f),
+                        contentPadding = PaddingValues(bottom = 160.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(filteredArtists, key = { "artist_" + it }) { artistName ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onCategoryChange("playlists") }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .clip(CircleShape)
+                                        .background(SpotifyCardGrey),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = artistName.take(1).uppercase(),
+                                        color = Color.White,
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = artistName,
+                                        color = Color.White,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "Artist",
+                                        color = SpotifyTextSubdued,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                if (isGridView) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .weight(1f),
+                        contentPadding = PaddingValues(bottom = 160.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        items(libraryEntries, key = { "grid_" + it.id }) { entry ->
+                            when (entry) {
+                                is LibraryEntry.LikedSongs -> {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .combinedClickable(
+                                                onClick = { onCategoryChange("favorites") },
+                                                onLongClick = { showLikedSongsMenu = true }
+                                            )
+                                            .padding(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .aspectRatio(1f)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        colors = listOf(SpotifyLikedPurpleTop, SpotifyLikedPurpleBottom)
+                                                    )
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.encore_icon_heart_24),
+                                                contentDescription = "Liked Songs",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(42.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text(
+                                            text = "Liked Songs",
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (entry.isPinned) {
+                                                Icon(
+                                                    painter = painterResource(id = R.drawable.encore_icon_pin_16),
+                                                    contentDescription = "Pinned",
+                                                    tint = SpotifyGreen,
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                            }
+                                            Text(
+                                                text = "Playlist • ${entry.count} songs",
+                                                color = SpotifyTextSubdued,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                is LibraryEntry.DownloadedSongs -> {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .combinedClickable(
+                                                onClick = { onCategoryChange("downloads") },
+                                                onLongClick = { showDownloadsMenu = true }
+                                            )
+                                            .padding(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .aspectRatio(1f)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(SpotifyCardGrey),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.encore_icon_downloaded_24),
+                                                contentDescription = "Downloaded Songs",
+                                                tint = SpotifyGreen,
+                                                modifier = Modifier.size(42.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text(
+                                            text = "Downloaded Songs",
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (entry.isPinned) {
+                                                Icon(
+                                                    painter = painterResource(id = R.drawable.encore_icon_pin_16),
+                                                    contentDescription = "Pinned",
+                                                    tint = SpotifyGreen,
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                            }
+                                            Text(
+                                                text = "Playlist • ${entry.count} songs",
+                                                color = SpotifyTextSubdued,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                is LibraryEntry.DeviceMedia -> {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .combinedClickable(
+                                                onClick = { onCategoryChange("device_media") },
+                                                onLongClick = { showLocalFilesMenu = true }
+                                            )
+                                            .padding(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .aspectRatio(1f)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        colors = listOf(SpotifyLocalGoldTop, SpotifyLocalGoldBottom)
+                                                    )
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.encore_icon_folder_24),
+                                                contentDescription = "Local Files",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(42.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text(
+                                            text = "Local files",
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (entry.isPinned) {
+                                                Icon(
+                                                    painter = painterResource(id = R.drawable.encore_icon_pin_16),
+                                                    contentDescription = "Pinned",
+                                                    tint = SpotifyGreen,
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                            }
+                                            Text(
+                                                text = "Playlist • ${entry.count} tracks",
+                                                color = SpotifyTextSubdued,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                is LibraryEntry.UserPlaylist -> {
+                                    val pl = entry.playlist
+                                    val plSongs = remember(pl.id, playlistUpdateTrigger) {
+                                        com.snitrix.snitify.data.db.DatabaseManager.getPlaylistSongs(pl.id)
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .combinedClickable(
+                                                onClick = { onPlaylistClick(pl) },
+                                                onLongClick = { selectedPlaylistForMenu = pl }
+                                            )
+                                            .padding(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .aspectRatio(1f)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(SpotifyCardGrey),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            com.snitrix.snitify.ui.component.PlaylistCollageCover(
+                                                logoPath = pl.logoPath,
+                                                songs = plSongs,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text(
+                                            text = pl.name,
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (entry.isPinned) {
+                                                Icon(
+                                                    painter = painterResource(id = R.drawable.encore_icon_pin_16),
+                                                    contentDescription = "Pinned",
+                                                    tint = SpotifyGreen,
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                            }
+                                            Text(
+                                                text = "Playlist • ${entry.songCount} songs",
+                                                color = SpotifyTextSubdued,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .weight(1f),
+                        contentPadding = PaddingValues(bottom = 160.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(libraryEntries, key = { it.id }) { entry ->
+                            when (entry) {
+                                is LibraryEntry.LikedSongs -> {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .combinedClickable(
+                                                onClick = { onCategoryChange("favorites") },
+                                                onLongClick = { showLikedSongsMenu = true }
+                                            )
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(64.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        colors = listOf(SpotifyLikedPurpleTop, SpotifyLikedPurpleBottom)
+                                                    )
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.encore_icon_heart_24),
+                                                contentDescription = "Liked Songs",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(26.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(14.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Liked Songs",
+                                                color = Color.White,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                if (entry.isPinned) {
+                                                    Icon(
+                                                        painter = painterResource(id = R.drawable.encore_icon_pin_16),
+                                                        contentDescription = "Pinned",
+                                                        tint = SpotifyGreen,
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                }
+                                                Text(
+                                                    text = "Playlist • ${entry.count} songs",
+                                                    color = SpotifyTextSubdued,
+                                                    fontSize = 13.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        IconButton(onClick = { showLikedSongsMenu = true }) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.encore_icon_more_android_24),
+                                                contentDescription = "Options",
+                                                tint = SpotifyTextSubdued,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                is LibraryEntry.DownloadedSongs -> {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .combinedClickable(
+                                                onClick = { onCategoryChange("downloads") },
+                                                onLongClick = { showDownloadsMenu = true }
+                                            )
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(64.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(SpotifyCardGrey),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.encore_icon_downloaded_24),
+                                                contentDescription = "Downloaded",
+                                                tint = SpotifyGreen,
+                                                modifier = Modifier.size(26.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(14.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Downloaded Songs",
+                                                color = Color.White,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                if (entry.isPinned) {
+                                                    Icon(
+                                                        painter = painterResource(id = R.drawable.encore_icon_pin_16),
+                                                        contentDescription = "Pinned",
+                                                        tint = SpotifyGreen,
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                }
+                                                Text(
+                                                    text = "Playlist • ${entry.count} songs",
+                                                    color = SpotifyTextSubdued,
+                                                    fontSize = 13.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        IconButton(onClick = { showDownloadsMenu = true }) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.encore_icon_more_android_24),
+                                                contentDescription = "Options",
+                                                tint = SpotifyTextSubdued,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                is LibraryEntry.DeviceMedia -> {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .combinedClickable(
+                                                onClick = { onCategoryChange("device_media") },
+                                                onLongClick = { showLocalFilesMenu = true }
+                                            )
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(64.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        colors = listOf(SpotifyLocalGoldTop, SpotifyLocalGoldBottom)
+                                                    )
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.encore_icon_folder_24),
+                                                contentDescription = "Local Files",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(28.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(14.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Local files",
+                                                color = Color.White,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                if (entry.isPinned) {
+                                                    Icon(
+                                                        painter = painterResource(id = R.drawable.encore_icon_pin_16),
+                                                        contentDescription = "Pinned",
+                                                        tint = SpotifyGreen,
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                }
+                                                Text(
+                                                    text = "Playlist • ${entry.count} tracks",
+                                                    color = SpotifyTextSubdued,
+                                                    fontSize = 13.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        IconButton(onClick = { showLocalFilesMenu = true }) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.encore_icon_more_android_24),
+                                                contentDescription = "Options",
+                                                tint = SpotifyTextSubdued,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                is LibraryEntry.UserPlaylist -> {
+                                    val pl = entry.playlist
+                                    val plSongs = remember(pl.id, playlistUpdateTrigger) {
+                                        com.snitrix.snitify.data.db.DatabaseManager.getPlaylistSongs(pl.id)
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .combinedClickable(
+                                                onClick = { onPlaylistClick(pl) },
+                                                onLongClick = { selectedPlaylistForMenu = pl }
+                                            )
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(64.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(SpotifyCardGrey),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            com.snitrix.snitify.ui.component.PlaylistCollageCover(
+                                                logoPath = pl.logoPath,
+                                                songs = plSongs,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(14.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = pl.name,
+                                                color = Color.White,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                if (entry.isPinned) {
+                                                    Icon(
+                                                        painter = painterResource(id = R.drawable.encore_icon_pin_16),
+                                                        contentDescription = "Pinned",
+                                                        tint = SpotifyGreen,
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                }
+                                                Text(
+                                                    text = "Playlist • ${entry.songCount} songs",
+                                                    color = SpotifyTextSubdued,
+                                                    fontSize = 13.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        IconButton(onClick = { selectedPlaylistForMenu = pl }) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.encore_icon_more_android_24),
+                                                contentDescription = "Options",
+                                                tint = SpotifyTextSubdued,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Create Playlist Sheet ──────────────────────────────────────────
+        if (showCreatePlaylistDialog) {
+            com.snitrix.snitify.ui.component.EditPlaylistBottomSheet(
+                isCreateMode = true,
+                onSave = { name, logoPath ->
+                    val success = viewModel.createPlaylist(name, logoPath)
+                    if (success) {
+                        showCreatePlaylistDialog = false
+                    } else {
+                        Toast.makeText(context, "A playlist named '$name' already exists!", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onDismiss = { showCreatePlaylistDialog = false }
+            )
+        }
+
+        // ── Playlist Options Bottom Sheet on Long Press or 3-Dots ─────────
+        if (selectedPlaylistForMenu != null) {
+            val currentPl = selectedPlaylistForMenu!!
+            val isPinned = pinnedPlaylistIds.contains(currentPl.id.toString())
+            val sheetSongs = remember(currentPl.id) {
+                com.snitrix.snitify.data.db.DatabaseManager.getPlaylistSongs(currentPl.id)
+            }
+            ModalBottomSheet(
+                onDismissRequest = { selectedPlaylistForMenu = null },
+                containerColor = SpotifyDarkGrey,
+                scrimColor = Color.Black.copy(alpha = 0.5f),
+                contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+                dragHandle = {
+                    Box(
+                        modifier = Modifier
+                            .padding(vertical = 10.dp)
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color(0xFF555555))
+                    )
+                }
+            ) {
+                TransparentDialogSystemBars()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 36.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            com.snitrix.snitify.ui.component.PlaylistCollageCover(
+                                songs = sheetSongs,
+                                logoPath = currentPl.logoPath,
+                                modifier = Modifier.clip(RoundedCornerShape(4.dp))
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = currentPl.name,
+                                color = Color.White,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Playlist • ${sheetSongs.size} songs",
+                                color = SpotifyTextSubdued,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HorizontalDivider(color = SpotifyBorderGrey, thickness = 0.5.dp)
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Option 1: Share
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                selectedPlaylistForMenu = null
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, currentPl.name)
+                                    putExtra(Intent.EXTRA_TEXT, "Listen to ${currentPl.name} on Snitify")
+                                }
+                                context.startActivity(Intent.createChooser(shareIntent, "Share ${currentPl.name}"))
+                            }
+                            .padding(vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.encore_icon_share_android_24),
+                            contentDescription = "Share",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(18.dp))
+                        Text(
+                            text = "Share",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    // Option 2: Pin / Unpin playlist
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                val updated = pinnedPlaylistIds.toMutableSet()
+                                if (isPinned) {
+                                    updated.remove(currentPl.id.toString())
+                                    Toast.makeText(context, "Unpinned from Your Library", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    updated.add(currentPl.id.toString())
+                                    Toast.makeText(context, "Pinned to Your Library", Toast.LENGTH_SHORT).show()
+                                }
+                                pinnedPlaylistIds = updated
+                                prefs.edit().putStringSet("pinned_playlist_ids", updated).apply()
+                                selectedPlaylistForMenu = null
+                            }
+                            .padding(vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                id = if (isPinned) R.drawable.encore_icon_pin_active_24 else R.drawable.encore_icon_pin_24
+                            ),
+                            contentDescription = if (isPinned) "Unpin playlist" else "Pin playlist",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(18.dp))
+                        Text(
+                            text = if (isPinned) "Unpin playlist" else "Pin playlist",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    // Option 3: Edit playlist
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                playlistToEdit = currentPl
+                                selectedPlaylistForMenu = null
+                            }
+                            .padding(vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.encore_icon_edit_24),
+                            contentDescription = "Edit playlist",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(18.dp))
+                        Text(
+                            text = "Edit playlist",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    // Option 4: Delete playlist
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                playlistToDelete = currentPl
+                                selectedPlaylistForMenu = null
+                            }
+                            .padding(vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_delete),
+                            contentDescription = "Delete playlist",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(18.dp))
+                        Text(
+                            text = "Delete playlist",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+
+        // ── Liked Songs Options Bottom Sheet ───────────────────────────────
+        if (showLikedSongsMenu) {
+            ModalBottomSheet(
+                onDismissRequest = { showLikedSongsMenu = false },
+                containerColor = SpotifyDarkGrey,
+                scrimColor = Color.Black.copy(alpha = 0.5f),
+                contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+                dragHandle = {
+                    Box(
+                        modifier = Modifier
+                            .padding(vertical = 10.dp)
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color(0xFF555555))
+                    )
+                }
+            ) {
+                TransparentDialogSystemBars()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 36.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(SpotifyLikedPurpleTop, SpotifyLikedPurpleBottom)
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.encore_icon_heart_24),
+                                contentDescription = "Liked Songs",
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Liked Songs",
+                                color = Color.White,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Playlist • ${favorites.size} songs",
+                                color = SpotifyTextSubdued,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HorizontalDivider(color = SpotifyBorderGrey, thickness = 0.5.dp)
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Option 1: Share
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showLikedSongsMenu = false
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "Liked Songs")
+                                    putExtra(Intent.EXTRA_TEXT, "Listen to my Liked Songs on Snitify")
+                                }
+                                context.startActivity(Intent.createChooser(shareIntent, "Share Liked Songs"))
+                            }
+                            .padding(vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.encore_icon_share_android_24),
+                            contentDescription = "Share",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(18.dp))
+                        Text(
+                            text = "Share",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    // Option 2: Pin / Unpin playlist
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                isLikedSongsPinned = !isLikedSongsPinned
+                                prefs.edit().putBoolean("pin_liked_songs", isLikedSongsPinned).apply()
+                                showLikedSongsMenu = false
+                                Toast.makeText(
+                                    context,
+                                    if (isLikedSongsPinned) "Pinned to Your Library" else "Unpinned from Your Library",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            .padding(vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                id = if (isLikedSongsPinned) R.drawable.encore_icon_pin_active_24 else R.drawable.encore_icon_pin_24
+                            ),
+                            contentDescription = if (isLikedSongsPinned) "Unpin playlist" else "Pin playlist",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(18.dp))
+                        Text(
+                            text = if (isLikedSongsPinned) "Unpin playlist" else "Pin playlist",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    // Option 3: Clear all Favorites
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showLikedSongsMenu = false
+                                showClearFavoritesDialog = true
+                            }
+                            .padding(vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.encore_icon_clear_24),
+                            contentDescription = "Clear all Favorites",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(18.dp))
+                        Text(
+                            text = "Clear all Favorites",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+
+        // ── Downloaded Songs Options Bottom Sheet ──────────────────────────
+        if (showDownloadsMenu) {
+            ModalBottomSheet(
+                onDismissRequest = { showDownloadsMenu = false },
+                containerColor = SpotifyDarkGrey,
+                scrimColor = Color.Black.copy(alpha = 0.5f),
+                contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+                dragHandle = {
+                    Box(
+                        modifier = Modifier
+                            .padding(vertical = 10.dp)
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color(0xFF555555))
+                    )
+                }
+            ) {
+                TransparentDialogSystemBars()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 36.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(SpotifyCardGrey),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.encore_icon_downloaded_24),
+                                contentDescription = "Downloaded Songs",
+                                tint = SpotifyGreen,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Downloaded Songs",
+                                color = Color.White,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Playlist • ${downloads.size} songs",
+                                color = SpotifyTextSubdued,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HorizontalDivider(color = SpotifyBorderGrey, thickness = 0.5.dp)
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Option 1: Share
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showDownloadsMenu = false
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "Downloaded Songs")
+                                    putExtra(Intent.EXTRA_TEXT, "Listen to my Downloaded Songs on Snitify")
+                                }
+                                context.startActivity(Intent.createChooser(shareIntent, "Share Downloaded Songs"))
+                            }
+                            .padding(vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.encore_icon_share_android_24),
+                            contentDescription = "Share",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(18.dp))
+                        Text(
+                            text = "Share",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    // Option 2: Pin / Unpin playlist
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                isDownloadsPinned = !isDownloadsPinned
+                                prefs.edit().putBoolean("pin_downloaded_songs", isDownloadsPinned).apply()
+                                showDownloadsMenu = false
+                                Toast.makeText(
+                                    context,
+                                    if (isDownloadsPinned) "Pinned to Your Library" else "Unpinned from Your Library",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            .padding(vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                id = if (isDownloadsPinned) R.drawable.encore_icon_pin_active_24 else R.drawable.encore_icon_pin_24
+                            ),
+                            contentDescription = if (isDownloadsPinned) "Unpin playlist" else "Pin playlist",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(18.dp))
+                        Text(
+                            text = if (isDownloadsPinned) "Unpin playlist" else "Pin playlist",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    // Option 3: Delete all downloads
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showDownloadsMenu = false
+                                showDeleteDownloadsDialog = true
+                            }
+                            .padding(vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_delete),
+                            contentDescription = "Delete all downloads",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(18.dp))
+                        Text(
+                            text = "Delete all downloads",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+
+        // ── Local Files Options Bottom Sheet ───────────────────────────────
+        if (showLocalFilesMenu) {
+            ModalBottomSheet(
+                onDismissRequest = { showLocalFilesMenu = false },
+                containerColor = SpotifyDarkGrey,
+                scrimColor = Color.Black.copy(alpha = 0.5f),
+                contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+                dragHandle = {
+                    Box(
+                        modifier = Modifier
+                            .padding(vertical = 10.dp)
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color(0xFF555555))
+                    )
+                }
+            ) {
+                TransparentDialogSystemBars()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 36.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(SpotifyCardGrey),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.encore_icon_folder_24),
+                                contentDescription = "Local Files",
+                                tint = SpotifyGreen,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Local files",
+                                color = Color.White,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Playlist • ${deviceSongs.size} tracks",
+                                color = SpotifyTextSubdued,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HorizontalDivider(color = SpotifyBorderGrey, thickness = 0.5.dp)
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Option 1: Share
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showLocalFilesMenu = false
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "Local files")
+                                    putExtra(Intent.EXTRA_TEXT, "Listen to Local files on Snitify")
+                                }
+                                context.startActivity(Intent.createChooser(shareIntent, "Share Local files"))
+                            }
+                            .padding(vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.encore_icon_share_android_24),
+                            contentDescription = "Share",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(18.dp))
+                        Text(
+                            text = "Share",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    // Option 2: Pin / Unpin playlist
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                isDeviceMediaPinned = !isDeviceMediaPinned
+                                prefs.edit().putBoolean("pin_device_media", isDeviceMediaPinned).apply()
+                                showLocalFilesMenu = false
+                                Toast.makeText(
+                                    context,
+                                    if (isDeviceMediaPinned) "Pinned to Your Library" else "Unpinned from Your Library",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            .padding(vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                id = if (isDeviceMediaPinned) R.drawable.encore_icon_pin_active_24 else R.drawable.encore_icon_pin_24
+                            ),
+                            contentDescription = if (isDeviceMediaPinned) "Unpin playlist" else "Pin playlist",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(18.dp))
+                        Text(
+                            text = if (isDeviceMediaPinned) "Unpin playlist" else "Pin playlist",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+
+        // ── Sort Order Sheet ───────────────────────────────────────────────
+        if (showSortDialog) {
+            com.snitrix.snitify.ui.component.SortByBottomSheet(
+                selectedKey = sortOption,
+                onOptionSelected = { newSort ->
+                    sortOption = newSort
+                    prefs.edit().putString("library_sort_option", newSort).apply()
+                    showSortDialog = false
+                },
+                onDismiss = { showSortDialog = false }
+            )
+        }
+
+        // ── Clear Favorites Confirmation Dialog ────────────────────────────
+        if (showClearFavoritesDialog) {
+            AlertDialog(
+                onDismissRequest = { showClearFavoritesDialog = false },
+                containerColor = BackgroundBlack,
+                title = { Text("Clear Favorites", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                text = { Text("Are you sure you want to clear all Favorites? This action cannot be undone.", color = TextSecondary) },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showClearFavoritesDialog = false
+                            favorites.forEach { viewModel.toggleLike(it) }
+                            Toast.makeText(context, "Cleared Favorites", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen)
+                    ) {
+                        Text("Clear All", color = SpotifyBlack, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    Button(
+                        onClick = { showClearFavoritesDialog = false },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
+                    ) {
+                        Text("Cancel", color = TextSecondary)
+                    }
+                }
+            )
+        }
+
+        // ── Delete All Downloads Confirmation Dialog ───────────────────────
+        if (showDeleteDownloadsDialog) {
+            AlertDialog(
+                onDismissRequest = { showDeleteDownloadsDialog = false },
+                containerColor = BackgroundBlack,
+                title = { Text("Delete All Downloads", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                text = { Text("Are you sure you want to delete all downloaded tracks?", color = TextSecondary) },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showDeleteDownloadsDialog = false
+                            downloads.forEach { viewModel.deleteDownloadedTrack(it.id) }
+                            Toast.makeText(context, "Deleted all downloads", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen)
+                    ) {
+                        Text("Delete All", color = SpotifyBlack, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    Button(
+                        onClick = { showDeleteDownloadsDialog = false },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
+                    ) {
+                        Text("Cancel", color = TextSecondary)
+                    }
+                }
+            )
+        }
+
+        // ── Edit Playlist Info Sheet ───────────────────────────────────────
+        if (playlistToEdit != null) {
+            val targetPl = playlistToEdit!!
+            com.snitrix.snitify.ui.component.EditPlaylistBottomSheet(
+                playlist = targetPl,
+                onSave = { newName, newLogoPath ->
+                    if (newName.isNotBlank()) {
+                        com.snitrix.snitify.data.db.DatabaseManager.updatePlaylist(targetPl.id, newName, newLogoPath)
+                        viewModel.refreshPlaylists()
+                        Toast.makeText(context, "Playlist updated", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onDeletePlaylist = {
+                    playlistToDelete = targetPl
+                },
+                onDismiss = { playlistToEdit = null }
+            )
+        }
+
+        // ── Delete Playlist Confirmation Dialog ────────────────────────────
+        if (playlistToDelete != null) {
+            val pl = playlistToDelete!!
+            AlertDialog(
+                onDismissRequest = { playlistToDelete = null },
+                containerColor = SpotifyDarkGrey,
+                title = { Text("Delete Playlist", color = Color.White, fontWeight = FontWeight.Bold) },
+                text = { Text("Are you sure you want to delete '${pl.name}'? This action cannot be undone.", color = SpotifyTextSubdued) },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            viewModel.deletePlaylist(pl.id)
+                            playlistToDelete = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen)
+                    ) {
+                        Text("Delete", color = SpotifyBlack, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    Button(
+                        onClick = { playlistToDelete = null },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
+                    ) {
+                        Text("Cancel", color = SpotifyTextSubdued)
+                    }
+                }
+            )
         }
     }
 }
@@ -467,7 +2163,7 @@ fun PlaylistsCategoryScreen(
                                     .border(1.dp, GlassBorder, RoundedCornerShape(16.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                val plSongs = remember(pl.id) { com.snitrix.snitify.data.db.DatabaseManager.getPlaylistSongs(pl.id) }
+                                val plSongs = remember(pl.id, pl) { com.snitrix.snitify.data.db.DatabaseManager.getPlaylistSongs(pl.id) }
                                 com.snitrix.snitify.ui.component.PlaylistCollageCover(
                                     logoPath = pl.logoPath,
                                     songs = plSongs,
@@ -531,6 +2227,7 @@ fun PlaylistsCategoryScreen(
                     )
                 }
             ) {
+                TransparentDialogSystemBars()
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -591,7 +2288,7 @@ fun PlaylistsCategoryScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Edit,
+                            painter = painterResource(id = R.drawable.encore_icon_edit_24),
                             contentDescription = "Edit playlist",
                             tint = TextPrimary,
                             modifier = Modifier.size(22.dp)
@@ -619,13 +2316,13 @@ fun PlaylistsCategoryScreen(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_delete),
                             contentDescription = "Delete playlist",
-                            tint = Color(0xFFFF5252),
+                            tint = TextPrimary,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(18.dp))
                         Text(
                             text = "Delete playlist",
-                            color = Color(0xFFFF5252),
+                            color = TextPrimary,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -667,9 +2364,9 @@ fun PlaylistsCategoryScreen(
                             viewModel.deletePlaylist(pl.id)
                             playlistToDelete = null
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF5252))
+                        colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen)
                     ) {
-                        Text("Delete", color = Color.White)
+                        Text("Delete", color = SpotifyBlack, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
@@ -700,340 +2397,4 @@ fun PlaylistsCategoryScreen(
     }
 }
 
-// Dedicated Device Media Screen with Sorting (Latest First, Oldest First, A-Z, Z-A) and Thumbnails
-@Composable
-fun DeviceMediaScreen(
-    viewModel: MusicViewModel,
-    deviceSongs: List<Song>,
-    onBack: () -> Unit
-) {
-    val currentTrack by viewModel.currentTrack.collectAsState()
-    val isPlaying by viewModel.isPlaying.collectAsState()
-    val appColors = LocalAppThemeColors.current
-    val context = LocalContext.current
 
-    val permissionToRequest = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-        android.Manifest.permission.READ_MEDIA_AUDIO
-    } else {
-        android.Manifest.permission.READ_EXTERNAL_STORAGE
-    }
-
-    var isPermissionGranted by remember {
-        mutableStateOf(
-            androidx.core.content.ContextCompat.checkSelfPermission(
-                context,
-                permissionToRequest
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        )
-    }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        isPermissionGranted = granted
-        if (granted) {
-            viewModel.scanDeviceSongs()
-        } else {
-            Toast.makeText(context, "Permission required to access local device music", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        if (!isPermissionGranted) {
-            permissionLauncher.launch(permissionToRequest)
-        } else {
-            viewModel.scanDeviceSongs()
-        }
-    }
-
-    val prefs = remember(context) { context.getSharedPreferences("snitify_sort_prefs", android.content.Context.MODE_PRIVATE) }
-    var sortOption by remember {
-        mutableStateOf(prefs.getString("sort_library_device", "adding_time_new_old") ?: "adding_time_new_old")
-    }
-    var showSortDialog by remember { mutableStateOf(false) }
-    var showOptionsMenu by remember { mutableStateOf(false) }
-    var showFoldersDialog by remember { mutableStateOf(false) }
-    var newFolderPathText by remember { mutableStateOf("") }
-    val deviceMediaFolders by viewModel.deviceMediaFolders.collectAsState()
-
-    val filteredSongs = remember(deviceSongs, sortOption) {
-        when (sortOption) {
-            "adding_time_new_old", "latest_first" -> deviceSongs.sortedByDescending { it.id.toLongOrNull() ?: 0L }
-            "adding_time_old_new", "oldest_first" -> deviceSongs.sortedBy { it.id.toLongOrNull() ?: 0L }
-            "title_az", "a_z" -> deviceSongs.sortedBy { it.title.lowercase() }
-            "title_za", "z_a" -> deviceSongs.sortedByDescending { it.title.lowercase() }
-            else -> deviceSongs
-        }
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(appColors.background)
-            .statusBarsPadding()
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Header Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_back),
-                            contentDescription = "Back",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Text(
-                        text = "${deviceSongs.size} track(s)",
-                        color = TextPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Box {
-                    IconButton(onClick = { showOptionsMenu = true }) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_menu),
-                            contentDescription = "Menu Options",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-
-                    androidx.compose.material3.DropdownMenu(
-                        expanded = showOptionsMenu,
-                        onDismissRequest = { showOptionsMenu = false },
-                        modifier = Modifier
-                            .background(BackgroundBlack)
-                            .border(1.dp, GlassBorder, RoundedCornerShape(12.dp))
-                    ) {
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("Sort by", color = TextPrimary) },
-                            onClick = {
-                                showOptionsMenu = false
-                                showSortDialog = true
-                            }
-                        )
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("Refresh list", color = TextPrimary) },
-                            onClick = {
-                                showOptionsMenu = false
-                                viewModel.scanDeviceSongs()
-                                Toast.makeText(context, "Refreshing device media...", Toast.LENGTH_SHORT).show()
-                            }
-                        )
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("Media folders", color = TextPrimary) },
-                            onClick = {
-                                showOptionsMenu = false
-                                showFoldersDialog = true
-                            }
-                        )
-                    }
-                }
-            }
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                contentPadding = PaddingValues(bottom = 160.dp)
-            ) {
-                if (!isPermissionGranted) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 40.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = "Permission required to access local music on device",
-                                    color = TextPrimary,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Button(
-                                    onClick = { permissionLauncher.launch(permissionToRequest) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primaryAccent)
-                                ) {
-                                    Text("Grant Permission", color = Color.White)
-                                }
-                            }
-                        }
-                    }
-                } else if (filteredSongs.isEmpty()) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 40.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "No local audio files found in Music or Downloads folders",
-                                color = TextSecondary,
-                                fontSize = 14.sp
-                            )
-                        }
-                    }
-                } else {
-                    items(filteredSongs, key = { "dev_page_" + it.id }) { song ->
-                        val isCurrentTrack = currentTrack?.id == song.id
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { viewModel.playSongFromList(song, filteredSongs) }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Thumbnail / Artwork of the music file
-                            Box(
-                                modifier = Modifier
-                                    .size(52.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(GlassSurface)
-                                    .border(1.dp, GlassBorder, RoundedCornerShape(10.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                AsyncImage(
-                                    model = song.finalCover,
-                                    contentDescription = song.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = song.title,
-                                    color = if (currentTrack?.id == song.id) appColors.primaryAccent else TextPrimary,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = song.artist,
-                                        color = TextSecondary,
-                                        fontSize = 13.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            if (isCurrentTrack) {
-                                com.snitrix.snitify.ui.component.RowVisualizer(isPlaying = isPlaying, color = appColors.primaryAccent)
-                            }
-                        }
-                        HorizontalDivider(color = DividerColor, thickness = 0.5.dp)
-                    }
-                }
-            }
-        }
-
-        // Sort Order Sheet (Matching Screenshot 2)
-        if (showSortDialog) {
-            com.snitrix.snitify.ui.component.SortByBottomSheet(
-                selectedKey = sortOption,
-                onOptionSelected = { newSort ->
-                    sortOption = newSort
-                    prefs.edit().putString("sort_library_device", newSort).apply()
-                    showSortDialog = false
-                },
-                onDismiss = { showSortDialog = false }
-            )
-        }
-
-        // Media Folders Management Dialog
-        if (showFoldersDialog) {
-            AlertDialog(
-                onDismissRequest = { showFoldersDialog = false },
-                title = { Text("Scanned Media Folders", color = TextPrimary, fontWeight = FontWeight.Bold) },
-                text = {
-                    Column {
-                        Text("Only audio files inside these folder names will be scanned:", color = TextSecondary, fontSize = 12.sp)
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        deviceMediaFolders.forEach { folder ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("• /$folder/", color = TextPrimary, fontSize = 14.sp)
-                                if (deviceMediaFolders.size > 1) {
-                                    IconButton(onClick = { viewModel.removeDeviceMediaFolder(folder) }) {
-                                        Icon(
-                                            painter = painterResource(id = R.drawable.ic_delete),
-                                            contentDescription = "Remove Folder",
-                                            tint = Color(0xFFFF5252),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            androidx.compose.material3.OutlinedTextField(
-                                value = newFolderPathText,
-                                onValueChange = { newFolderPathText = it },
-                                placeholder = { Text("Folder name...", color = TextSecondary) },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary,
-                                    focusedBorderColor = appColors.primaryAccent,
-                                    unfocusedBorderColor = GlassBorder
-                                )
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Button(
-                                onClick = {
-                                    if (newFolderPathText.isNotBlank()) {
-                                        viewModel.addDeviceMediaFolder(newFolderPathText)
-                                        newFolderPathText = ""
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = appColors.primaryAccent)
-                            ) {
-                                Text("Add", color = Color.White)
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = { showFoldersDialog = false },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
-                    ) {
-                        Text("Done", color = appColors.primaryAccent)
-                    }
-                },
-                containerColor = BackgroundBlack,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, GlassBorder, RoundedCornerShape(24.dp))
-            )
-        }
-    }
-}

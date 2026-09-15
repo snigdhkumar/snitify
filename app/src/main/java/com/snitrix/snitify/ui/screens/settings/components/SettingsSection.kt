@@ -21,19 +21,16 @@ fun SettingsSection(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 12.dp)
+        modifier = modifier.fillMaxWidth()
     ) {
         Text(
             text = title,
-            color = Color(0xFFA7A7A7),
-            fontSize = 13.sp,
+            color = Color.White,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.5.sp,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 6.dp)
         )
-        Spacer(modifier = Modifier.height(4.dp))
         content()
+        Spacer(modifier = Modifier.height(4.dp))
     }
 }

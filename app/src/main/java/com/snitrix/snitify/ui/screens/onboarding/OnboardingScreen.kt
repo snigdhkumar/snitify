@@ -25,10 +25,13 @@ fun OnboardingScreen(
 ) {
     val currentStep by viewModel.currentStep.collectAsState()
     val selectedLanguages by viewModel.selectedLanguages.collectAsState()
-    val selectedArtists by viewModel.selectedArtists.collectAsState()
+
+    val handleSkip = {
+        viewModel.skipCurrentStep()
+    }
 
     // Handle Android hardware back button to navigate to previous step
-    BackHandler(enabled = currentStep > 0 && currentStep < 3) {
+    BackHandler(enabled = currentStep > 0 && currentStep < 4) {
         viewModel.previousStep()
     }
 
@@ -50,22 +53,29 @@ fun OnboardingScreen(
     ) { step ->
         when (step) {
             0 -> WelcomeStep(
-                onGetStartedClick = { viewModel.nextStep() }
+                onGetStartedClick = { viewModel.nextStep() },
+                onSkipClick = null // No skip button on very first screen
             )
-            1 -> LanguageStep(
+            1 -> UserProfileStep(
+                onBackClick = { viewModel.previousStep() },
+                onNextClick = { viewModel.nextStep() }
+                // No skip button on user profile setup screen
+            )
+            2 -> LanguageStep(
                 selectedLanguages = selectedLanguages,
                 onToggleLanguage = { viewModel.toggleLanguage(it) },
                 onBackClick = { viewModel.previousStep() },
-                onContinueClick = { viewModel.nextStep() }
+                onContinueClick = { viewModel.nextStep() },
+                onSkipClick = handleSkip
             )
-            2 -> ArtistStep(
-                selectedArtists = selectedArtists,
-                selectedLanguages = selectedLanguages,
-                onToggleArtist = { viewModel.toggleArtist(it) },
+            3 -> ArtistStep(
+                viewModel = viewModel,
                 onBackClick = { viewModel.previousStep() },
-                onContinueClick = { viewModel.nextStep() }
+                onContinueClick = { viewModel.nextStep() },
+                onSkipClick = handleSkip
             )
-            3 -> PreparingFeedStep(
+            4 -> PreparingFeedStep(
+                viewModel = viewModel,
                 onFinishOnboarding = {
                     viewModel.finishOnboarding()
                     onOnboardingFinished()

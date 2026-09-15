@@ -1,320 +1,423 @@
 package com.snitrix.snitify.ui.screens.onboarding
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.collectAsState
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.snitrix.snitify.R
+import com.snitrix.snitify.ui.component.SearchErrorState
+import com.snitrix.snitify.ui.component.SearchStatusView
 import com.snitrix.snitify.ui.screens.onboarding.components.ArtistCard
-import com.snitrix.snitify.ui.screens.onboarding.components.BottomActionBar
 import com.snitrix.snitify.ui.screens.onboarding.components.StepHeader
+import com.snitrix.snitify.ui.viewmodel.OnboardingArtist
+import com.snitrix.snitify.ui.viewmodel.OnboardingViewModel
+import com.snitrix.snitify.ui.viewmodel.interleaveArtistsByLanguages
 
-data class OnboardingArtist(
-    val name: String,
-    val imageUrl: Any,
-    val category: String
-)
-
-val HINDI_ARTISTS = listOf(
-    OnboardingArtist("Arijit Singh", R.drawable.artist_arijit_singh, "Hindi"),
-    OnboardingArtist("Shreya Ghoshal", R.drawable.artist_shreya_ghoshal, "Hindi"),
-    OnboardingArtist("Sonu Nigam", R.drawable.artist_sonu_nigam, "Hindi"),
-    OnboardingArtist("KK", R.drawable.artist_kk, "Hindi"),
-    OnboardingArtist("Jubin Nautiyal", R.drawable.artist_jubin_nautiyal, "Hindi"),
-    OnboardingArtist("Sunidhi Chauhan", R.drawable.artist_sunidhi_chauhan, "Hindi"),
-    OnboardingArtist("Pritam", R.drawable.artist_pritam, "Hindi"),
-    OnboardingArtist("A. R. Rahman", R.drawable.artist_ar_rahman, "Hindi"),
-    OnboardingArtist("Badshah", R.drawable.artist_badshah, "Hindi"),
-    OnboardingArtist("Neha Kakkar", R.drawable.artist_neha_kakkar, "Hindi")
-)
-
-val ENGLISH_ARTISTS = listOf(
-    OnboardingArtist("Taylor Swift", R.drawable.artist_taylor_swift, "English"),
-    OnboardingArtist("Ed Sheeran", R.drawable.artist_ed_sheeran, "English"),
-    OnboardingArtist("Coldplay", R.drawable.artist_coldplay, "English"),
-    OnboardingArtist("Imagine Dragons", R.drawable.artist_imagine_dragons, "English"),
-    OnboardingArtist("Bruno Mars", R.drawable.artist_bruno_mars, "English"),
-    OnboardingArtist("The Weeknd", R.drawable.artist_the_weeknd, "English"),
-    OnboardingArtist("Billie Eilish", R.drawable.artist_billie_eilish, "English"),
-    OnboardingArtist("Dua Lipa", R.drawable.artist_dua_lipa, "English"),
-    OnboardingArtist("Adele", R.drawable.artist_adele, "English"),
-    OnboardingArtist("Post Malone", R.drawable.artist_post_malone, "English")
-)
+private val SpotifyGreen = Color(0xFF1DB954)
+private val DarkBackground = Color(0xFF121212)
+private val CardBackground = Color(0xFF242424)
+private val SpotifyEasing = CubicBezierEasing(0.3f, 0.0f, 0.0f, 1.0f)
 
 @Composable
 fun ArtistStep(
-    selectedArtists: Set<String>,
-    selectedLanguages: Set<String> = emptySet(),
-    onToggleArtist: (String) -> Unit,
+    viewModel: OnboardingViewModel,
     onBackClick: () -> Unit,
     onContinueClick: () -> Unit,
+    onSkipClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
-    val onboardingDataStore = remember(context) { com.snitrix.snitify.data.datastore.OnboardingDataStore(context) }
-    val artistImagesMap by onboardingDataStore.artistImagesMap.collectAsState(initial = emptyMap())
+    val selectedArtists by viewModel.selectedArtists.collectAsState()
+    val selectedArtistsOrdered by viewModel.selectedArtistsOrdered.collectAsState()
+    val selectedLanguages by viewModel.selectedLanguages.collectAsState()
+    val searchQuery by viewModel.artistSearchQuery.collectAsState()
+    val searchResults by viewModel.searchResults.collectAsState()
+    val isSearching by viewModel.isSearching.collectAsState()
+    val searchErrorState by viewModel.searchErrorState.collectAsState()
+    val suggestedArtists by viewModel.suggestedArtists.collectAsState()
+    val isLoadingSuggestions by viewModel.isLoadingSuggestions.collectAsState()
+    val activeFilter by viewModel.activeLanguageFilter.collectAsState()
+    val selectedLanguagesOrdered by viewModel.selectedLanguagesOrdered.collectAsState()
 
-    val isContinueEnabled = selectedArtists.size >= 3
-    var showAddCustomDialog by remember { mutableStateOf(false) }
-    var activeLanguageForAdd by remember { mutableStateOf<String?>(null) }
-    var customLanguageArtistsMap by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
-    var localCustomArtistImagesMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var expandedSections by remember { mutableStateOf<Set<String>>(emptySet()) }
-
-    // Preserve user language selection order (or fallback to Hindi, English)
-    val orderedLanguages = remember(selectedLanguages) {
-        if (selectedLanguages.isEmpty()) listOf("Hindi", "English")
-        else selectedLanguages.toList()
+    LaunchedEffect(Unit) {
+        viewModel.loadInitialArtistSuggestions()
     }
 
-    Column(
+    val focusManager = LocalFocusManager.current
+
+    // Build filter chips list: "For You" (default) + user languages (including English directly)
+    val filterChips = remember(selectedLanguages) {
+        val list = mutableListOf("For You")
+        list.addAll(selectedLanguages)
+        if (!list.contains("English")) list.add("English")
+        if (!list.contains("Hindi")) list.add("Hindi")
+        list.distinct()
+    }
+
+    // Selected artists ALWAYS appear at the very top of the grid in order of selection,
+    // followed by unselected artists interleaved in the order user selected the languages
+    val displayArtists: List<OnboardingArtist> = remember(
+        searchQuery,
+        searchResults,
+        activeFilter,
+        suggestedArtists,
+        selectedArtistsOrdered,
+        selectedLanguagesOrdered
+    ) {
+        val selectedNames = selectedArtistsOrdered.map { it.name.lowercase().trim() }.toSet()
+
+        if (searchQuery.isNotBlank()) {
+            val remaining = searchResults.filter { it.name.lowercase().trim() !in selectedNames }
+            selectedArtistsOrdered + remaining
+        } else if (activeFilter == "For You" || activeFilter == "All") {
+            val remaining = suggestedArtists.filter { it.name.lowercase().trim() !in selectedNames }
+            val orderedLangs = selectedLanguagesOrdered.ifEmpty { selectedLanguages.toList() }
+            val interleaved = interleaveArtistsByLanguages(remaining, orderedLangs)
+            selectedArtistsOrdered + interleaved
+        } else {
+            val remaining = suggestedArtists.filter {
+                it.category.equals(activeFilter, ignoreCase = true) && it.name.lowercase().trim() !in selectedNames
+            }
+            selectedArtistsOrdered + remaining
+        }
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0B0B0B))
+            .background(DarkBackground)
     ) {
-        StepHeader(
-            currentStep = 2,
-            totalSteps = 3,
-            onBackClick = onBackClick
-        )
-
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
+        Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .fillMaxSize()
+                .statusBarsPadding()
         ) {
-            // Header Title & Subtitle
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(
+            // Unified Top Header: Title + Skip Button aligned together directly below status bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 16.dp, top = 2.dp, bottom = 4.dp)
+            ) {
+                Text(
+                    text = "Choose 3 or more\nartists you like.",
+                    color = Color.White,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 34.sp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp)
+                        .padding(end = 60.dp)
+                )
+
+                Text(
+                    text = "Skip",
+                    color = Color(0xFFA7A7A7),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .clip(CircleShape)
+                        .clickable { onSkipClick() }
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Spotify-Style White Capsule Live Search Bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.White)
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Choose artists\nyou enjoy",
-                        color = Color.White,
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 36.sp
+                    Icon(
+                        painter = painterResource(id = R.drawable.encore_icon_search_24),
+                        contentDescription = "Search",
+                        tint = Color(0xFF121212),
+                        modifier = Modifier.size(22.dp)
                     )
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
 
-                    Text(
-                        text = "Pick at least 3 artists.",
-                        color = Color(0xFFA7A7A7),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Normal
-                    )
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = "Search",
+                                color = Color(0xFF535353),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { viewModel.setArtistSearchQuery(it) },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = Color.Black,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            cursorBrush = SolidColor(SpotifyGreen),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    if (searchQuery.isNotEmpty()) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.encore_icon_clear_24),
+                            contentDescription = "Clear search",
+                            tint = Color(0xFF121212),
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    viewModel.setArtistSearchQuery("")
+                                }
+                        )
+                    }
                 }
             }
 
-            // Language Sections in Order of Selection
-            orderedLanguages.forEach { lang ->
-                val baseList = when (lang) {
-                    "Hindi" -> HINDI_ARTISTS
-                    "English" -> ENGLISH_ARTISTS
-                    else -> emptyList()
-                }
-                val customNamesForLang = customLanguageArtistsMap[lang] ?: emptyList()
-                val customArtistObjects = customNamesForLang.map { name ->
-                    val path = localCustomArtistImagesMap[name] ?: artistImagesMap[name]
-                    val imgModel: Any = if (!path.isNullOrBlank()) java.io.File(path) else R.drawable.ic_user
-                    OnboardingArtist(name, imgModel, lang)
-                }
-                val artistList = baseList + customArtistObjects
-                val title = if (lang == "Hindi" || lang == "English") "$lang Artists" else "$lang Artists"
+            Spacer(modifier = Modifier.height(14.dp))
 
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        text = title,
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                    )
-                }
-
-                val isExpanded = expandedSections.contains(lang)
-                val displayedArtists = if (isExpanded) artistList else artistList.take(5)
-
-                items(displayedArtists, key = { "${lang}_${it.name}" }) { artist ->
-                    ArtistCard(
-                        name = artist.name,
-                        imageUrl = artist.imageUrl,
-                        isSelected = selectedArtists.contains(artist.name),
-                        onSelect = { onToggleArtist(artist.name) }
-                    )
-                }
-
-                // Slot 6: View All card if section not expanded
-                if (!isExpanded && artistList.size > 5) {
-                    item(key = "${lang}_view_all") {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
+            // Horizontal Filter Chips ("For You", "Hindi", "International", etc.)
+            if (searchQuery.isBlank() && filterChips.size > 1) {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(filterChips) { filter ->
+                        val isSelected = (activeFilter == filter) || (filter == "For You" && activeFilter == "All")
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable { expandedSections = expandedSections + lang }
-                                .padding(4.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(1f)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF242424))
-                                    .border(1.5.dp, Color(0xFF3B3B3B), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_chevron_down),
-                                    contentDescription = "View All",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(26.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(if (isSelected) SpotifyGreen else Color(0xFF282828))
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isSelected) SpotifyGreen else Color(0x33FFFFFF),
+                                    shape = RoundedCornerShape(20.dp)
                                 )
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
+                                .clickable {
+                                    if (filter == "For You") {
+                                        viewModel.setActiveLanguageFilter("All")
+                                    } else {
+                                        viewModel.setActiveLanguageFilter(filter)
+                                    }
+                                }
+                                .padding(horizontal = 18.dp, vertical = 8.dp)
+                        ) {
                             Text(
-                                text = "View All",
+                                text = filter,
                                 color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center
+                                fontSize = 14.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             )
                         }
                     }
                 }
 
-                // "+ Add New" Artist card at the end of this language section
-                item(key = "${lang}_add_new") {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable {
-                                activeLanguageForAdd = lang
-                                showAddCustomDialog = true
-                            }
-                            .padding(4.dp)
-                    ) {
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            // 3-Column Dynamic Artist Grid
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                if (displayArtists.isEmpty()) {
+                    if (isSearching || (isLoadingSuggestions && displayArtists.isEmpty())) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(1f)
-                                .clip(CircleShape)
-                                .background(Color(0xFF1E1E1E))
-                                .border(1.5.dp, Color(0xFF333333), CircleShape),
+                            modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_plus),
-                                contentDescription = "Add New Artist",
-                                tint = Color.White,
-                                modifier = Modifier.size(28.dp)
+                            CircularProgressIndicator(
+                                color = SpotifyGreen,
+                                strokeWidth = 3.dp,
+                                modifier = Modifier.size(36.dp)
                             )
                         }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Text(
-                            text = "Add New",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
+                    } else if (searchErrorState != SearchErrorState.NONE) {
+                        SearchStatusView(
+                            state = searchErrorState,
+                            searchQuery = searchQuery,
+                            onRetry = { viewModel.retryArtistSearch() },
+                            isSearching = isSearching
                         )
+                    } else if (searchQuery.isNotBlank()) {
+                        SearchStatusView(
+                            state = SearchErrorState.EMPTY_RESULTS,
+                            searchQuery = searchQuery,
+                            onRetry = { viewModel.retryArtistSearch() }
+                        )
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 4.dp,
+                            bottom = 120.dp
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        itemsIndexed(
+                            items = displayArtists,
+                            key = { _, artist ->
+                                val channel = artist.channelId.ifBlank { "c" }
+                                "${channel}_${artist.name}"
+                            }
+                        ) { _, artist ->
+                            ArtistCard(
+                                name = artist.name,
+                                imageUrl = artist.imageUrl,
+                                isSelected = selectedArtists.contains(artist.name),
+                                onSelect = {
+                                    viewModel.toggleArtist(artist)
+                                }
+                            )
+                        }
                     }
                 }
             }
         }
 
-        BottomActionBar(
-            buttonText = "Continue",
-            enabled = isContinueEnabled,
-            onContinueClick = onContinueClick,
-            selectionCountText = "${selectedArtists.size} selected"
-        )
-    }
+        // Spotify Floating Bottom Action Bar
+        // HIDDEN until 3 or more artists are selected, animating in with Spotify Encore curve
+        AnimatedVisibility(
+            visible = selectedArtists.size >= 3,
+            enter = slideInVertically(
+                initialOffsetY = { it },
+                animationSpec = tween(300, easing = SpotifyEasing)
+            ) + fadeIn(animationSpec = tween(200)),
+            exit = slideOutVertically(
+                targetOffsetY = { it },
+                animationSpec = tween(250, easing = SpotifyEasing)
+            ) + fadeOut(animationSpec = tween(150)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                DarkBackground.copy(alpha = 0.88f),
+                                DarkBackground
+                            )
+                        )
+                    )
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "${selectedArtists.size} SELECTED",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.4.sp,
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    )
 
-    if (showAddCustomDialog) {
-        com.snitrix.snitify.ui.component.CreateArtistBottomSheet(
-            onSave = { name, imagePath ->
-                if (name.isNotBlank()) {
-                    val targetLang = activeLanguageForAdd ?: orderedLanguages.firstOrNull() ?: "Hindi"
-                    val currentList = customLanguageArtistsMap[targetLang] ?: emptyList()
-                    if (!currentList.contains(name)) {
-                        customLanguageArtistsMap = customLanguageArtistsMap + (targetLang to (currentList + name))
+                    Button(
+                        onClick = onContinueClick,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = Color.Black
+                        ),
+                        shape = RoundedCornerShape(32.dp),
+                        modifier = Modifier
+                            .width(140.dp)
+                            .height(48.dp)
+                    ) {
+                        Text(
+                            text = "Done",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black
+                        )
                     }
-                    onToggleArtist(name)
-                    if (imagePath != null) {
-                        localCustomArtistImagesMap = localCustomArtistImagesMap + (name to imagePath)
-                        coroutineScope.launch {
-                            onboardingDataStore.saveArtistImagePath(name, imagePath)
-                        }
-                    }
-                    showAddCustomDialog = false
-                    activeLanguageForAdd = null
                 }
-            },
-            onDismiss = {
-                showAddCustomDialog = false
-                activeLanguageForAdd = null
             }
-        )
+        }
     }
 }

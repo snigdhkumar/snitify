@@ -28,6 +28,7 @@ fun StepHeader(
     currentStep: Int,
     totalSteps: Int = 3,
     onBackClick: () -> Unit,
+    onSkipClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -65,7 +66,21 @@ fun StepHeader(
             )
 
             Spacer(modifier = Modifier.weight(1f))
-            Spacer(modifier = Modifier.size(40.dp)) // Counterbalance back button
+
+            if (onSkipClick != null) {
+                Text(
+                    text = "Skip",
+                    color = Color(0xFFA7A7A7),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { onSkipClick() }
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+            } else {
+                Spacer(modifier = Modifier.size(40.dp)) // Counterbalance back button
+            }
         }
     }
 }

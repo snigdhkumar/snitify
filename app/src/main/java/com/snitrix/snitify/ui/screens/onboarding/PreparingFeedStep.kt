@@ -1,11 +1,13 @@
 package com.snitrix.snitify.ui.screens.onboarding
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,153 +24,203 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.snitrix.snitify.R
-import com.snitrix.snitify.ui.screens.onboarding.components.StepHeader
+import coil.compose.AsyncImage
+import com.snitrix.snitify.ui.viewmodel.OnboardingViewModel
 import kotlinx.coroutines.delay
+
+private val SpotifyGreen = Color(0xFF1DB954)
+private val DarkBackground = Color(0xFF121212)
+private val SubtitleText = Color(0xFFA7A7A7)
 
 @Composable
 fun PreparingFeedStep(
+    viewModel: OnboardingViewModel,
     onFinishOnboarding: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var revealedCount by remember { mutableIntStateOf(0) }
+    val selectedArtists by viewModel.selectedArtists.collectAsState()
+    val selectedArtistMap by viewModel.selectedArtistMap.collectAsState()
 
-    val checklist = listOf(
-        "Saving your preferences",
-        "Finding your favorite artists",
-        "Creating recommendations",
-        "Loading your library"
-    )
-
-    // Sequential tick reveal timing
+    // Automatically transition to the home screen after setting up the feed
     LaunchedEffect(Unit) {
-        delay(400)
-        revealedCount = 1
-        delay(600)
-        revealedCount = 2
-        delay(600)
-        revealedCount = 3
-        delay(600)
-        revealedCount = 4
-        delay(800)
+        delay(2200)
         onFinishOnboarding()
     }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0B0B0B))
+            .background(DarkBackground)
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        StepHeader(
-            currentStep = 3,
-            totalSteps = 3,
-            onBackClick = { /* No back on final step */ }
-        )
+        // FacePile: overlapping circular avatars of chosen artists
+        if (selectedArtists.isNotEmpty()) {
+            val displayArtists = selectedArtists.take(4)
+            val extraCount = selectedArtists.size - displayArtists.size
+            val totalItems = displayArtists.size + if (extraCount > 0) 1 else 0
+            val avatarSize = 72.dp
+            val stepSize = 50.dp
+            val totalWidth = avatarSize + (stepSize * (totalItems - 1).coerceAtLeast(0))
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceAround
-        ) {
-            // Illustration
-            Image(
-                painter = painterResource(id = R.drawable.settingfeed),
-                contentDescription = "Setting up feed illustration",
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.85f)
-                    .height(240.dp),
-                contentScale = ContentScale.Fit
-            )
-
-            // Headings
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .width(totalWidth)
+                    .height(avatarSize),
+                contentAlignment = Alignment.CenterStart
             ) {
-                Text(
-                    text = "Setting up\nyour feed",
-                    color = Color.White,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 38.sp
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Text(
-                    text = "Hang tight while we create something just for you.",
-                    color = Color(0xFFA7A7A7),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Normal,
-                    textAlign = TextAlign.Center
-                )
-            }
-
-            // Sequential Checklist Items
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                checklist.forEachIndexed { index, itemText ->
-                    val isRevealed = index < revealedCount
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
+                displayArtists.forEachIndexed { index, artistName ->
+                    val thumbUrl = selectedArtistMap[artistName]
+                    Box(
+                        modifier = Modifier
+                            .offset(x = stepSize * index)
+                            .size(avatarSize)
+                            .clip(CircleShape)
+                            .border(3.dp, DarkBackground, CircleShape)
+                            .background(Color(0xFF282828)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        if (isRevealed) {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.primaryAccent),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "✓",
-                                    color = Color.Black,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                        if (!thumbUrl.isNullOrEmpty()) {
+                            AsyncImage(
+                                model = thumbUrl,
+                                contentDescription = artistName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
                         } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF282828))
+                            Text(
+                                text = artistName.firstOrNull()?.uppercase() ?: "?",
+                                color = Color.White,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
+                    }
+                }
 
-                        Spacer(modifier = Modifier.width(16.dp))
-
+                if (extraCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = stepSize * displayArtists.size)
+                            .size(avatarSize)
+                            .clip(CircleShape)
+                            .border(3.dp, DarkBackground, CircleShape)
+                            .background(Color(0xFF333333)),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text(
-                            text = itemText,
-                            color = if (isRevealed) Color.White else Color(0xFF555555),
-                            fontSize = 15.sp,
-                            fontWeight = if (isRevealed) FontWeight.Medium else FontWeight.Normal
+                            text = "+$extraCount",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(36.dp))
         }
+
+        // Spotify "Great picks!" title
+        Text(
+            text = "Great picks!",
+            color = Color.White,
+            fontSize = 30.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Subtitle
+        Text(
+            text = "We're setting up your music feed based on what you love.",
+            color = SubtitleText,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Normal,
+            textAlign = TextAlign.Center,
+            lineHeight = 22.sp,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+
+        Spacer(modifier = Modifier.height(48.dp))
+
+        // Spotify-style 3-dot pulsing loader
+        PulsingThreeDots()
+    }
+}
+
+@Composable
+private fun PulsingThreeDots() {
+    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
+
+    val dot1Scale by infiniteTransition.animateFloat(
+        initialValue = 0.5f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "dot1"
+    )
+
+    val dot2Scale by infiniteTransition.animateFloat(
+        initialValue = 0.5f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(600, delayMillis = 200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "dot2"
+    )
+
+    val dot3Scale by infiniteTransition.animateFloat(
+        initialValue = 0.5f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(600, delayMillis = 400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "dot3"
+    )
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(12.dp)
+                .scale(dot1Scale)
+                .clip(CircleShape)
+                .background(SpotifyGreen)
+        )
+        Box(
+            modifier = Modifier
+                .size(12.dp)
+                .scale(dot2Scale)
+                .clip(CircleShape)
+                .background(SpotifyGreen)
+        )
+        Box(
+            modifier = Modifier
+                .size(12.dp)
+                .scale(dot3Scale)
+                .clip(CircleShape)
+                .background(SpotifyGreen)
+        )
     }
 }

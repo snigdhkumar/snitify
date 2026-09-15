@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,6 +40,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,7 +52,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,12 +75,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.snitrix.snitify.ui.component.SpotifyAsyncImage
 import com.snitrix.snitify.R
 import com.snitrix.snitify.data.model.Song
 import com.snitrix.snitify.playback.PlaybackManager
 import com.snitrix.snitify.ui.theme.GlassBorder
 import com.snitrix.snitify.ui.theme.GlassSurface
 import com.snitrix.snitify.ui.theme.LocalAppThemeColors
+import com.snitrix.snitify.ui.theme.SpotifyBlack
+import com.snitrix.snitify.ui.theme.SpotifyCardGrey
+import com.snitrix.snitify.ui.theme.SpotifyGreen
+import com.snitrix.snitify.ui.theme.SpotifyTextSubdued
 import com.snitrix.snitify.ui.theme.TextPrimary
 import com.snitrix.snitify.ui.theme.TextSecondary
 import com.snitrix.snitify.ui.viewmodel.MusicViewModel
@@ -95,6 +104,9 @@ fun MainScreen(
     val currentTrack by viewModel.currentTrack.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
     val isTrackLoading by viewModel.isTrackLoading.collectAsState()
+    val likedTrackIds by viewModel.likedTrackIds.collectAsState()
+    val progressMs by viewModel.progressMs.collectAsState()
+    val durationMs by viewModel.durationMs.collectAsState()
     val appColors = LocalAppThemeColors.current
     val haptic = LocalHapticFeedback.current
 
@@ -103,14 +115,38 @@ fun MainScreen(
     var showSearchScreen by remember { mutableStateOf(false) }
     var searchScreenMode by remember { mutableStateOf(SearchScreenMode.GLOBAL) }
     var activeSearchPlaylistId by remember { mutableStateOf<Long?>(null) }
+    var settingsInitialSubScreen by remember { mutableStateOf(SettingsSubScreen.MAIN) }
 
     // Internal sub-navigation for list screens
     var activeListTitle by remember { mutableStateOf<String?>(null) }
     var activeListTracks by remember { mutableStateOf<List<Song>>(emptyList()) }
 
+    val coroutineScope = rememberCoroutineScope()
+    var showArtistSelectionScreen by remember { mutableStateOf(false) }
+    var showLanguageSelectionScreen by remember { mutableStateOf(false) }
+    var showNotificationsScreen by remember { mutableStateOf(false) }
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val onboardingDataStore = remember(context) { com.snitrix.snitify.data.datastore.OnboardingDataStore(context) }
+    val selectedArtistsSet by onboardingDataStore.selectedArtists.collectAsState(initial = null)
+    val selectedLanguagesSet by onboardingDataStore.selectedLanguages.collectAsState(initial = null)
+    val userSelectedArtists = remember(selectedArtistsSet) {
+        selectedArtistsSet?.toList() ?: listOf("Arijit Singh", "Taylor Swift", "KK", "Shreya Ghoshal")
+    }
+    val userSelectedLanguages = remember(selectedLanguagesSet) {
+        selectedLanguagesSet?.toList() ?: listOf("Hindi", "English")
+    }
+    val artistImagesMap by onboardingDataStore.artistImagesMap.collectAsState(initial = emptyMap())
+
     // Natively handle Android hardware back press/swipe gestures
-    BackHandler(enabled = showNowPlaying || showSearchScreen || activeListTitle != null || activeLibraryCategory != null || activeTab != "home") {
-        if (showNowPlaying) {
+    BackHandler(enabled = showNotificationsScreen || showArtistSelectionScreen || showLanguageSelectionScreen || showNowPlaying || showSearchScreen || activeListTitle != null || activeLibraryCategory != null || activeTab != "home") {
+        if (showNotificationsScreen) {
+            showNotificationsScreen = false
+        } else if (showArtistSelectionScreen) {
+            showArtistSelectionScreen = false
+        } else if (showLanguageSelectionScreen) {
+            showLanguageSelectionScreen = false
+        } else if (showNowPlaying) {
             showNowPlaying = false
         } else if (showSearchScreen) {
             showSearchScreen = false
@@ -128,7 +164,6 @@ fun MainScreen(
 
     val hazeState = remember { HazeState() }
     val downloadBannerSong by viewModel.downloadBannerEvent.collectAsState()
-    val context = androidx.compose.ui.platform.LocalContext.current
     var availableUpdateInfo by remember { mutableStateOf<com.snitrix.snitify.utils.UpdateInfo?>(null) }
 
     // Background OTA Version Update Checker
@@ -269,7 +304,21 @@ fun MainScreen(
                                     showSearchScreen = true
                                 },
                                 onOpenSettings = {
+                                    settingsInitialSubScreen = SettingsSubScreen.MAIN
                                     viewModel.selectTab("settings")
+                                },
+                                onOpenProfile = {
+                                    settingsInitialSubScreen = SettingsSubScreen.MAIN
+                                    viewModel.selectTab("settings")
+                                },
+                                onOpenArtistSelection = {
+                                    showArtistSelectionScreen = true
+                                },
+                                onOpenLanguageSelection = {
+                                    showLanguageSelectionScreen = true
+                                },
+                                onOpenNotifications = {
+                                    showNotificationsScreen = true
                                 }
                             )
                         }
@@ -279,6 +328,10 @@ fun MainScreen(
                         mode = SearchScreenMode.GLOBAL,
                         playlistId = null,
                         isPlayerOpen = showNowPlaying,
+                        onOpenProfile = {
+                            settingsInitialSubScreen = SettingsSubScreen.MAIN
+                            viewModel.selectTab("settings")
+                        },
                         onDismiss = {
                             viewModel.selectTab("home")
                         }
@@ -286,13 +339,22 @@ fun MainScreen(
                     "library" -> LibraryScreen(
                         viewModel = viewModel,
                         isSearchActive = showSearchScreen || showNowPlaying,
+                        onOpenProfile = {
+                            settingsInitialSubScreen = SettingsSubScreen.MAIN
+                            viewModel.selectTab("settings")
+                        },
                         onOpenSearch = { playlistId ->
                             activeSearchPlaylistId = playlistId
                             searchScreenMode = SearchScreenMode.ADD_TO_PLAYLIST
                             showSearchScreen = true
                         }
                     )
-                    "settings" -> SettingsScreen(onBackToHome = { viewModel.selectTab("home") }, viewModel = viewModel, isPlayerOpen = showNowPlaying)
+                    "settings" -> SettingsScreen(
+                        initialSubScreen = settingsInitialSubScreen,
+                        onBackToHome = { viewModel.selectTab("home") },
+                        viewModel = viewModel,
+                        isPlayerOpen = showNowPlaying
+                    )
                 }
             }
 
@@ -307,6 +369,11 @@ fun MainScreen(
                     mode = searchScreenMode,
                     playlistId = activeSearchPlaylistId,
                     isPlayerOpen = showNowPlaying,
+                    onOpenProfile = {
+                        showSearchScreen = false
+                        settingsInitialSubScreen = SettingsSubScreen.MAIN
+                        viewModel.selectTab("settings")
+                    },
                     onDismiss = {
                         showSearchScreen = false
                         viewModel.setSearchQuery("")
@@ -317,21 +384,15 @@ fun MainScreen(
 
         // Mini Player & Bottom Navigation overlay block
         AnimatedVisibility(
-            visible = !showNowPlaying,
+            visible = !showNowPlaying && !showArtistSelectionScreen && !showLanguageSelectionScreen,
             enter = slideInVertically(initialOffsetY = { it }),
             exit = slideOutVertically(targetOffsetY = { it }),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 8.dp)
+            modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
+                modifier = Modifier.fillMaxWidth()
             ) {
-                // Floating Mini-Player Pill
-                // ─── Fix: hold last non-null track so exit animation shows content ───
+                // ─── Spotify Docked Mini Player ───
                 var lastTrack by remember { mutableStateOf<Song?>(null) }
                 var isFadingOut by remember { mutableStateOf(false) }
                 LaunchedEffect(currentTrack) {
@@ -341,37 +402,50 @@ fun MainScreen(
                     }
                 }
                 val displayTrack by remember { derivedStateOf { currentTrack ?: lastTrack } }
-                val transitionType by viewModel.transitionType.collectAsState()
 
                 AnimatedVisibility(
                     visible = currentTrack != null && !isFadingOut,
-                    enter = androidx.compose.animation.fadeIn(tween(250, easing = FastOutSlowInEasing)) + scaleIn(initialScale = 0.85f, animationSpec = tween(250, easing = FastOutSlowInEasing)),
-                    exit = ExitTransition.None
+                    enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 2 },
+                    exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { it / 2 }
                 ) {
                     displayTrack?.let { track ->
+                        val isLiked = track.id in likedTrackIds
+                        val progressFraction = remember(progressMs, durationMs) {
+                            if (durationMs > 0) (progressMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+                        }
+
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(76.dp)
-                                .hazeChild(state = hazeState, shape = RoundedCornerShape(20.dp))
-                                .border(1.dp, GlassBorder, RoundedCornerShape(20.dp))
-                                .background(GlassSurface, RoundedCornerShape(20.dp)),
-                            contentAlignment = Alignment.CenterStart
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .height(56.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(SpotifyCardGrey)
+                                .border(0.5.dp, Color(0x22FFFFFF), RoundedCornerShape(8.dp))
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    .padding(start = 8.dp, end = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // ── Tap, Long-press & Swipe region (Artwork + Title + Artist) ──
-                                var skipDirection by remember { mutableStateOf(1) } // 1: Next (Right-to-Left), -1: Prev (Left-to-Right)
+                                // Left: Album cover (42dp x 42dp, 4dp rounded corners)
+                                SpotifyAsyncImage(
+                                    model = track.finalCover,
+                                    contentDescription = "Cover",
+                                    contentScale = ContentScale.Crop,
+                                    shape = RoundedCornerShape(4.dp),
+                                    modifier = Modifier.size(42.dp)
+                                )
 
+                                Spacer(modifier = Modifier.width(10.dp))
+
+                                // Middle: Title + Artist with Tap to open & Swipe gestures
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .fillMaxHeight()
                                         .clipToBounds()
-                                        .clip(RoundedCornerShape(12.dp))
                                         .pointerInput(track.id) {
                                             detectTapGestures(
                                                 onTap = { showNowPlaying = true },
@@ -403,7 +477,6 @@ fun MainScreen(
                                                     val absY = kotlin.math.abs(totalY)
                                                     when {
                                                         totalY > 60f && absY > absX -> {
-                                                            // Swipe Down → instant stop music
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                             isFadingOut = true
                                                             PlaybackManager.fadeAndStop {
@@ -412,15 +485,11 @@ fun MainScreen(
                                                             }
                                                         }
                                                         totalX < -50f && absX > absY -> {
-                                                            // Swipe Right to Left (<-) → Next Song
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            skipDirection = 1
                                                             viewModel.playNext(forceNext = true)
                                                         }
                                                         totalX > 50f && absX > absY -> {
-                                                            // Swipe Left to Right (->) → Previous Song
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            skipDirection = -1
                                                             viewModel.playPrevious(forcePrev = true)
                                                         }
                                                     }
@@ -429,242 +498,236 @@ fun MainScreen(
                                         },
                                     contentAlignment = Alignment.CenterStart
                                 ) {
-                                    AnimatedContent(
-                                        targetState = track,
-                                        transitionSpec = {
-                                            when (transitionType) {
-                                                com.snitrix.snitify.ui.viewmodel.TrackTransitionType.SLIDE_NEXT -> {
-                                                    slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { width -> width }
-                                                        .togetherWith(slideOutHorizontally(tween(250, easing = FastOutSlowInEasing)) { width -> -width })
-                                                }
-                                                com.snitrix.snitify.ui.viewmodel.TrackTransitionType.SLIDE_PREV -> {
-                                                    slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { width -> -width }
-                                                        .togetherWith(slideOutHorizontally(tween(250, easing = FastOutSlowInEasing)) { width -> width })
-                                                }
-                                                else -> {
-                                                    fadeIn(tween(200)) togetherWith fadeOut(tween(200))
-                                                }
-                                            }
-                                        },
-                                        label = "trackContent"
-                                    ) { t ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            AsyncImage(
-                                                model = t.finalCover,
-                                                contentDescription = "Cover",
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .size(48.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                            )
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = t.title,
-                                                    color = TextPrimary,
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-                                                )
-                                                Spacer(modifier = Modifier.height(2.dp))
-                                                Text(
-                                                    text = t.artist,
-                                                    color = TextSecondary,
-                                                    fontSize = 12.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-                                                )
-                                            }
-                                        }
+                                    Column(
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Text(
+                                            text = track.title,
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = track.artist,
+                                            color = SpotifyTextSubdued,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Normal,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
 
-                                // Skip Backward
+                                // Right Action 1: Heart (Favourite) Button
                                 Box(
                                     modifier = Modifier
                                         .size(40.dp)
-                                        .clickable {
-                                            skipDirection = -1
-                                            viewModel.playPrevious(forcePrev = true)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) {
+                                            viewModel.toggleLike(track)
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        painter = painterResource(id = R.drawable.ic_skip_previous),
-                                        contentDescription = "Previous",
-                                        tint = TextPrimary,
-                                        modifier = Modifier.size(24.dp)
+                                        painter = painterResource(
+                                            id = if (isLiked) R.drawable.encore_icon_heart_active_24 else R.drawable.encore_icon_heart_24
+                                        ),
+                                        contentDescription = "Like",
+                                        tint = if (isLiked) SpotifyGreen else Color.White,
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
 
-                                // Play/Pause icon button
+                                // Right Action 2: Play/Pause Button
                                 Box(
                                     modifier = Modifier
                                         .size(40.dp)
-                                        .clickable { viewModel.togglePlay() },
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) {
+                                            viewModel.togglePlay()
+                                        },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    if (isTrackLoading) {
-                                        androidx.compose.material3.CircularProgressIndicator(
-                                            modifier = Modifier.size(20.dp),
-                                            color = appColors.primaryAccent,
+                                    val isCurrentlyLoading = isTrackLoading && (isPlaying || PlaybackManager.isPlayRequested)
+                                    if (isCurrentlyLoading) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(34.dp),
+                                            color = SpotifyGreen,
+                                            trackColor = SpotifyGreen.copy(alpha = 0.2f),
                                             strokeWidth = 2.dp
+                                        )
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.encore_icon_pause_24),
+                                            contentDescription = "Pause",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     } else {
                                         Icon(
                                             painter = painterResource(
-                                                id = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play
+                                                id = if (isPlaying) R.drawable.encore_icon_pause_24 else R.drawable.encore_icon_play_24
                                             ),
                                             contentDescription = "Play/Pause",
-                                            tint = TextPrimary,
-                                            modifier = Modifier.size(24.dp)
+                                            tint = Color.White,
+                                            modifier = Modifier.size(26.dp)
                                         )
                                     }
                                 }
+                            }
 
-                                // Skip Next (Forward)
+                            // Bottom 2dp Thin Progress Bar across the card
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .fillMaxWidth()
+                                    .height(2.dp)
+                                    .background(Color(0x33FFFFFF))
+                            ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(40.dp)
-                                        .clickable {
-                                            skipDirection = 1
-                                            viewModel.playNext(forceNext = true)
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_skip_next),
-                                        contentDescription = "Next",
-                                        tint = TextPrimary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(progressFraction)
+                                        .background(Color.White)
+                                )
                             }
                         }
                     }
                 }
 
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Floating Bottom Navigation Bar Pill
-                AnimatedVisibility(
-                    visible = true,
-                    enter = slideInVertically(initialOffsetY = { it }),
-                    exit = slideOutVertically(targetOffsetY = { it })
+                // ─── Spotify Standard 3-Tab Bottom Navigation Bar ───
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SpotifyBlack)
+                        .navigationBarsPadding()
                 ) {
+                    // Top 0.5dp divider
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(0.5.dp)
+                            .background(Color(0xFF282828))
+                    )
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(64.dp)
-                            .hazeChild(state = hazeState, shape = RoundedCornerShape(32.dp))
-                            .border(1.dp, GlassBorder, RoundedCornerShape(32.dp))
-                            .padding(bottom = 0.dp),
+                            .height(56.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly
+                        horizontalArrangement = Arrangement.SpaceAround
                     ) {
                         // Tab 1: Home
-                        Box(
+                        val isHomeActive = activeTab == "home" && !showSearchScreen
+                        Column(
                             modifier = Modifier
-                                .size(44.dp)
+                                .weight(1f)
+                                .fillMaxHeight()
                                 .clickable(
-                                    onClick = {
-                                        activeListTitle = null
-                                        viewModel.selectLibraryCategory(null)
-                                        viewModel.selectPlaylist(null)
-                                        viewModel.selectTab("home")
-                                        showSearchScreen = false
-                                    },
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null
-                                ),
-                            contentAlignment = Alignment.Center
+                                ) {
+                                    activeListTitle = null
+                                    viewModel.selectLibraryCategory(null)
+                                    viewModel.selectPlaylist(null)
+                                    viewModel.selectTab("home")
+                                    showSearchScreen = false
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                painter = painterResource(id = R.drawable.ic_home),
+                                painter = painterResource(
+                                    id = if (isHomeActive) R.drawable.encore_icon_home_active_24 else R.drawable.encore_icon_home_24
+                                ),
                                 contentDescription = "Home",
-                                tint = if (activeTab == "home") Color.White else TextSecondary.copy(alpha = 0.65f),
+                                tint = if (isHomeActive) Color.White else SpotifyTextSubdued,
                                 modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = "Home",
+                                color = if (isHomeActive) Color.White else SpotifyTextSubdued,
+                                fontSize = 10.sp,
+                                fontWeight = if (isHomeActive) FontWeight.Bold else FontWeight.Normal
                             )
                         }
 
-                        // Persistent Circular Thumbnail (deep thick white border ring, fixed across app theme colors)
-                        Box(
+                        // Tab 2: Search
+                        val isSearchActive = activeTab == "search" || showSearchScreen
+                        Column(
                             modifier = Modifier
-                                .size(44.dp)
+                                .weight(1f)
+                                .fillMaxHeight()
                                 .clickable(
-                                    onClick = { if (currentTrack != null) showNowPlaying = true },
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            // Outer deep thick white ring — fixed style, independent of theme color
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .border(
-                                        width = 3.dp,
-                                        color = Color.White.copy(alpha = 0.85f),
-                                        shape = CircleShape
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (currentTrack != null) {
-                                    // Filled with album art
-                                    AsyncImage(
-                                        model = currentTrack!!.finalCover,
-                                        contentDescription = "Now Playing",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(CircleShape)
-                                    )
-                                } else {
-                                    // Empty state — play icon placeholder
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_play),
-                                        contentDescription = "No Music",
-                                        tint = Color.White.copy(alpha = 0.60f),
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        // Tab 2: Library
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clickable(
-                                    onClick = {
-                                        showSearchScreen = false
-                                        activeListTitle = null
-                                        viewModel.selectTab("library")
-                                    },
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ),
-                            contentAlignment = Alignment.Center
+                                ) {
+                                    activeListTitle = null
+                                    viewModel.selectLibraryCategory(null)
+                                    viewModel.selectPlaylist(null)
+                                    showSearchScreen = false
+                                    viewModel.selectTab("search")
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                painter = painterResource(id = R.drawable.ic_library),
-                                contentDescription = "Library",
-                                tint = if (activeTab == "library") Color.White else TextSecondary.copy(alpha = 0.65f),
+                                painter = painterResource(
+                                    id = if (isSearchActive) R.drawable.encore_icon_search_active_24 else R.drawable.encore_icon_search_24
+                                ),
+                                contentDescription = "Search",
+                                tint = if (isSearchActive) Color.White else SpotifyTextSubdued,
                                 modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = "Search",
+                                color = if (isSearchActive) Color.White else SpotifyTextSubdued,
+                                fontSize = 10.sp,
+                                fontWeight = if (isSearchActive) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
+
+                        // Tab 3: Your Library
+                        val isLibraryActive = activeTab == "library" && !showSearchScreen
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    showSearchScreen = false
+                                    activeListTitle = null
+                                    viewModel.selectTab("library")
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_eis_your_library),
+                                contentDescription = "Your Library",
+                                tint = if (isLibraryActive) Color.White else SpotifyTextSubdued,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = "Your Library",
+                                color = if (isLibraryActive) Color.White else SpotifyTextSubdued,
+                                fontSize = 10.sp,
+                                fontWeight = if (isLibraryActive) FontWeight.Bold else FontWeight.Normal
                             )
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(16.dp))
             }
         }
 
@@ -672,12 +735,75 @@ fun MainScreen(
         AnimatedVisibility(
             visible = showNowPlaying,
             enter = slideInVertically(initialOffsetY = { it }),
-            exit = slideOutVertically(targetOffsetY = { it })
+            exit = slideOutVertically(targetOffsetY = { it }),
+            modifier = Modifier.fillMaxSize()
         ) {
-            NowPlayingScreen(
-                viewModel = viewModel,
-                hazeState = hazeState,
-                onDismiss = { showNowPlaying = false }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF121212))
+            ) {
+                NowPlayingScreen(
+                    viewModel = viewModel,
+                    hazeState = hazeState,
+                    onDismiss = { showNowPlaying = false }
+                )
+            }
+        }
+
+        // Dedicated Full Screen Artist Selection Overlay
+        AnimatedVisibility(
+            visible = showArtistSelectionScreen,
+            enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(250)) + fadeIn(animationSpec = tween(250)),
+            exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(250)) + fadeOut(animationSpec = tween(250)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            SpotifyArtistSelectionScreen(
+                initialSelectedArtists = userSelectedArtists.toSet(),
+                artistImagesMap = artistImagesMap,
+                userLanguages = userSelectedLanguages,
+                onSave = { updatedArtists, newImageMap ->
+                    coroutineScope.launch {
+                        onboardingDataStore.updateArtists(updatedArtists)
+                        newImageMap.forEach { (artistName, imgUrl) ->
+                            onboardingDataStore.saveArtistImagePath(artistName, imgUrl)
+                        }
+                        showArtistSelectionScreen = false
+                        viewModel.loadHomeRecommendations(updatedArtists.toList(), userSelectedLanguages, force = true)
+                    }
+                },
+                onDismiss = { showArtistSelectionScreen = false }
+            )
+        }
+
+        // Dedicated Full Screen Language Selection Overlay
+        AnimatedVisibility(
+            visible = showLanguageSelectionScreen,
+            enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(250)) + fadeIn(animationSpec = tween(250)),
+            exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(250)) + fadeOut(animationSpec = tween(250)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            SpotifyLanguageSelectionScreen(
+                initialSelectedLanguages = userSelectedLanguages.toSet(),
+                onSave = { updatedLanguages ->
+                    coroutineScope.launch {
+                        onboardingDataStore.updateLanguages(updatedLanguages)
+                        showLanguageSelectionScreen = false
+                        viewModel.loadHomeRecommendations(userSelectedArtists, updatedLanguages.toList(), force = true)
+                    }
+                },
+                onDismiss = { showLanguageSelectionScreen = false }
+            )
+        }
+        // Dedicated Full Screen Notification / What's New Overlay
+        AnimatedVisibility(
+            visible = showNotificationsScreen,
+            enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(250)) + fadeIn(animationSpec = tween(250)),
+            exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(250)) + fadeOut(animationSpec = tween(250)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            NotificationScreen(
+                onBack = { showNotificationsScreen = false }
             )
         }
 

@@ -7,6 +7,9 @@ import com.snitrix.snitify.data.model.Song
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import com.snitrix.snitify.data.datastore.OnboardingDataStore
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 
@@ -14,7 +17,7 @@ object BackupRestoreManager {
 
     fun createBackupJson(context: Context): String {
         val root = JSONObject()
-        root.put("version", 1)
+        root.put("version", 2)
         root.put("timestamp", System.currentTimeMillis())
 
         // Playlists
@@ -52,6 +55,60 @@ object BackupRestoreManager {
             histArray.put(songToJson(song))
         }
         root.put("history", histArray)
+
+        // Onboarding Artists, Languages & Preferences
+        try {
+            val onboardingDataStore = OnboardingDataStore(context)
+            val artists = runBlocking { onboardingDataStore.selectedArtists.first() }
+            val languages = runBlocking { onboardingDataStore.selectedLanguages.first() }
+            val artistImages = runBlocking { onboardingDataStore.artistImagesMap.first() }
+            val languageImages = runBlocking { onboardingDataStore.languageImagesMap.first() }
+            val onboardingCompleted = runBlocking { onboardingDataStore.isOnboardingCompleted.first() }
+
+            val artistsArray = JSONArray()
+            artists.forEach { artistsArray.put(it) }
+            root.put("artists", artistsArray)
+
+            val languagesArray = JSONArray()
+            languages.forEach { languagesArray.put(it) }
+            root.put("languages", languagesArray)
+
+            val artistImagesObj = JSONObject()
+            artistImages.forEach { (k, v) -> artistImagesObj.put(k, v) }
+            root.put("artistImages", artistImagesObj)
+
+            val languageImagesObj = JSONObject()
+            languageImages.forEach { (k, v) -> languageImagesObj.put(k, v) }
+            root.put("languageImages", languageImagesObj)
+
+            root.put("onboardingCompleted", onboardingCompleted)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+
+        // Profile Data
+        try {
+            val profileObj = JSONObject()
+            profileObj.put("displayName", ProfileManager.displayName.value)
+            profileObj.put("bio", ProfileManager.bio.value)
+            profileObj.put("avatarPath", ProfileManager.avatarPath.value ?: "")
+            root.put("profile", profileObj)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+
+        // Home Feed Cache Data
+        try {
+            val cacheFile = java.io.File(context.filesDir, "home_feed_cache.json")
+            if (cacheFile.exists()) {
+                val cacheContent = cacheFile.readText()
+                if (cacheContent.isNotBlank()) {
+                    root.put("homeFeedCache", JSONObject(cacheContent))
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
 
         return root.toString(2)
     }
@@ -123,6 +180,78 @@ object BackupRestoreManager {
                             }
                         }
                     }
+                }
+            }
+
+            // Restore Onboarding Artists & Languages
+            val onboardingDataStore = OnboardingDataStore(context)
+            val restoredArtists = mutableSetOf<String>()
+            if (root.has("artists")) {
+                val arr = root.getJSONArray("artists")
+                for (i in 0 until arr.length()) {
+                    restoredArtists.add(arr.getString(i))
+                }
+            }
+
+            val restoredLanguages = mutableSetOf<String>()
+            if (root.has("languages")) {
+                val arr = root.getJSONArray("languages")
+                for (i in 0 until arr.length()) {
+                    restoredLanguages.add(arr.getString(i))
+                }
+            }
+
+            val restoredArtistImages = mutableMapOf<String, String>()
+            if (root.has("artistImages")) {
+                val obj = root.getJSONObject("artistImages")
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    restoredArtistImages[key] = obj.getString(key)
+                }
+            }
+
+            val restoredLangImages = mutableMapOf<String, String>()
+            if (root.has("languageImages")) {
+                val obj = root.getJSONObject("languageImages")
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    restoredLangImages[key] = obj.getString(key)
+                }
+            }
+
+            val completed = root.optBoolean("onboardingCompleted", true)
+
+            if (restoredArtists.isNotEmpty() || restoredLanguages.isNotEmpty()) {
+                runBlocking {
+                    onboardingDataStore.restoreAllData(
+                        languages = restoredLanguages,
+                        artists = restoredArtists,
+                        artistImages = restoredArtistImages,
+                        languageImages = restoredLangImages,
+                        completed = completed
+                    )
+                }
+            }
+
+            // Restore Profile
+            if (root.has("profile")) {
+                val pObj = root.getJSONObject("profile")
+                val name = pObj.optString("displayName", "User")
+                val bio = pObj.optString("bio", "Listening on Snitify")
+                ProfileManager.setDisplayName(name)
+                ProfileManager.setBio(bio)
+            }
+
+            // Restore Home Feed Cache
+            if (root.has("homeFeedCache")) {
+                try {
+                    val cacheObj = root.getJSONObject("homeFeedCache")
+                    val cacheFile = java.io.File(context.filesDir, "home_feed_cache.json")
+                    cacheFile.writeText(cacheObj.toString())
+                } catch (e: Exception) {
+                    e.printStackTrace()
                 }
             }
 

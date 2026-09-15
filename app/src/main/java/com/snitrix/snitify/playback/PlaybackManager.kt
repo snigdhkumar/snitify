@@ -3,6 +3,7 @@ package com.snitrix.snitify.playback
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.audiofx.LoudnessEnhancer
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
@@ -31,6 +32,7 @@ object PlaybackManager {
     private const val TAG = "PlaybackManager"
 
     private var exoPlayer: ExoPlayer? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
     var mediaSession: MediaSession? = null
         private set
 
@@ -39,6 +41,57 @@ object PlaybackManager {
     private var playJob: Job? = null
     private var isResolvingUrl = false
     private var appContext: Context? = null
+
+    @Volatile var isPlayRequested: Boolean = false
+        private set
+    @Volatile private var pendingSeekPositionMs: Long? = null
+    private var lastRequestedSongId: String? = null
+
+    fun getAudioSessionId(): Int {
+        return exoPlayer?.audioSessionId ?: C.AUDIO_SESSION_ID_UNSET
+    }
+
+    fun applyAudioNormalization(enabled: Boolean) {
+        try {
+            val sessionId = exoPlayer?.audioSessionId ?: C.AUDIO_SESSION_ID_UNSET
+            if (sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId != 0) {
+                if (enabled) {
+                    if (loudnessEnhancer == null) {
+                        loudnessEnhancer = LoudnessEnhancer(sessionId)
+                    }
+                    loudnessEnhancer?.setTargetGain(800) // +8 dB leveling
+                    loudnessEnhancer?.enabled = true
+                } else {
+                    loudnessEnhancer?.enabled = false
+                    loudnessEnhancer?.release()
+                    loudnessEnhancer = null
+                }
+            }
+        } catch (e: Throwable) {
+            Timber.tag(TAG).e(e, "Error applying audio normalization")
+        }
+    }
+
+    fun setGaplessPlayback(enabled: Boolean) {
+        exoPlayer?.pauseAtEndOfMediaItems = !enabled
+    }
+
+    fun getPreferredAudioQuality(context: Context): AudioQuality {
+        val prefs = context.getSharedPreferences("snitify_settings", Context.MODE_PRIVATE)
+        val isDataSaver = prefs.getBoolean("data_saver_mode", false)
+        if (isDataSaver) return AudioQuality.LOW
+
+        val option = prefs.getString("audio_quality_option", "auto") ?: "auto"
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val isMetered = cm?.isActiveNetworkMetered == true
+
+        return when (option.lowercase()) {
+            "low" -> AudioQuality.LOW
+            "high", "very_high" -> AudioQuality.HIGH
+            "normal" -> if (isMetered) AudioQuality.LOW else AudioQuality.HIGH
+            else -> if (isMetered) AudioQuality.LOW else AudioQuality.AUTO
+        }
+    }
 
     private var stateChangeListener: ((isPlaying: Boolean, progressMs: Long, durationMs: Long, isLoading: Boolean) -> Unit)? = null
 
@@ -141,7 +194,7 @@ object PlaybackManager {
                 val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
                 val playbackData = YTPlayerUtils.playerResponseForPlayback(
                     videoId = videoId,
-                    audioQuality = AudioQuality.HIGH,
+                    audioQuality = getPreferredAudioQuality(context),
                     connectivityManager = connectivityManager,
                     contentHints = ContentHints()
                 ).getOrNull()
@@ -191,6 +244,12 @@ object PlaybackManager {
                 setAudioAttributes(audioAttributes, true)
                 setWakeMode(C.WAKE_MODE_LOCAL)
                 addListener(object : Player.Listener {
+                    override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                        val prefs = appContext?.getSharedPreferences("snitify_settings", Context.MODE_PRIVATE)
+                        val normEnabled = prefs?.getBoolean("audio_normalization", false) ?: false
+                        applyAudioNormalization(normEnabled)
+                    }
+
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         notifyStateChange()
                         if (isPlaying) {
@@ -223,6 +282,10 @@ object PlaybackManager {
                 })
             }
             exoPlayer = player
+            val prefs = context.getSharedPreferences("snitify_settings", Context.MODE_PRIVATE)
+            setGaplessPlayback(true)
+            val normEnabled = prefs.getBoolean("audio_normalization", false)
+            applyAudioNormalization(normEnabled)
 
             val intent = Intent(context.applicationContext, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -265,6 +328,33 @@ object PlaybackManager {
         stateChangeListener = listener
     }
 
+    private fun extractLocalArtworkData(localPathOrUri: String?, artUrl: String?): ByteArray? {
+        val target = when {
+            artUrl != null && (artUrl.startsWith("/") || artUrl.startsWith("content://") || artUrl.startsWith("file://")) -> artUrl
+            localPathOrUri != null && (localPathOrUri.startsWith("/") || localPathOrUri.startsWith("content://") || localPathOrUri.startsWith("file://")) -> localPathOrUri
+            else -> null
+        } ?: return null
+
+        return try {
+            val retriever = android.media.MediaMetadataRetriever()
+            val context = appContext
+            if (target.startsWith("content://") && context != null) {
+                retriever.setDataSource(context, Uri.parse(target))
+            } else if (target.startsWith("file://")) {
+                retriever.setDataSource(target.removePrefix("file://"))
+            } else if (target.startsWith("/")) {
+                retriever.setDataSource(target)
+            } else {
+                return null
+            }
+            val picture = retriever.embeddedPicture
+            retriever.release()
+            picture
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun createMediaItem(videoId: String, localPath: String?, title: String?, artist: String?, artUrl: String?, streamUri: Uri? = null): MediaItem {
         val t = title ?: notifTitle.ifEmpty { "Metrolist" }
         val a = artist ?: notifArtist.ifEmpty { "" }
@@ -272,16 +362,21 @@ object PlaybackManager {
 
         val defaultUri = Uri.parse("android.resource://" + (appContext?.packageName ?: "com.snitrix.snitify") + "/" + com.snitrix.snitify.R.drawable.defaultthumbnail)
 
-        val artUri = when {
-            u.startsWith("http") || u.startsWith("content://") || u.startsWith("file://") -> Uri.parse(u)
-            u.startsWith("/") -> Uri.fromFile(java.io.File(u))
-            else -> defaultUri
-        }
-
         val metadataBuilder = MediaMetadata.Builder()
             .setTitle(t)
             .setArtist(a)
-            .setArtworkUri(artUri)
+
+        val artworkBytes = extractLocalArtworkData(localPath ?: videoId, u)
+        if (artworkBytes != null && artworkBytes.isNotEmpty()) {
+            metadataBuilder.setArtworkData(artworkBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+        } else {
+            val artUri = when {
+                u.startsWith("http") || u.startsWith("content://") || u.startsWith("file://") -> Uri.parse(u)
+                u.startsWith("/") -> Uri.fromFile(java.io.File(u))
+                else -> defaultUri
+            }
+            metadataBuilder.setArtworkUri(artUri)
+        }
 
         val uri = when {
             streamUri != null -> streamUri
@@ -313,13 +408,28 @@ object PlaybackManager {
         val player = exoPlayer ?: return
         player.setMediaItem(item)
         player.prepare()
-        player.play()
+        val pendingSeek = pendingSeekPositionMs
+        if (pendingSeek != null && pendingSeek > 0) {
+            player.seekTo(pendingSeek)
+            pendingSeekPositionMs = null
+        }
+        if (isPlayRequested) {
+            player.play()
+        } else {
+            player.pause()
+        }
     }
 
     fun play(context: Context, videoId: String, localPath: String? = null, title: String? = null, artist: String? = null, artUrl: String? = null) {
         init(context)
         DatabaseManager.init(context)
         startPlaybackService()
+
+        isPlayRequested = true
+        if (videoId != lastRequestedSongId) {
+            pendingSeekPositionMs = null
+            lastRequestedSongId = videoId
+        }
 
         if (title != null) notifTitle = title
         if (artist != null) notifArtist = artist
@@ -401,7 +511,7 @@ object PlaybackManager {
                     val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
                     val playbackData = YTPlayerUtils.playerResponseForPlayback(
                         videoId = resolvedId,
-                        audioQuality = AudioQuality.HIGH,
+                        audioQuality = getPreferredAudioQuality(context),
                         connectivityManager = connectivityManager,
                         contentHints = ContentHints()
                     ).getOrThrow()
@@ -422,27 +532,52 @@ object PlaybackManager {
                 exoPlayer?.stop()
                 exoPlayer?.clearMediaItems()
                 notifyStateChange()
-                withContext(Dispatchers.Main) {
-                    android.widget.Toast.makeText(context, "Playback failed. Please check your internet connection.", android.widget.Toast.LENGTH_LONG).show()
+                if (isPlayRequested) {
+                    withContext(Dispatchers.Main) {
+                        android.widget.Toast.makeText(context, "Playback failed. Please check your internet connection.", android.widget.Toast.LENGTH_LONG).show()
+                    }
                 }
             }
         }
     }
 
     fun pause() {
+        isPlayRequested = false
+        if (isResolvingUrl) {
+            playJob?.cancel()
+            playJob = null
+            isResolvingUrl = false
+            releaseWakeLock()
+        }
         exoPlayer?.pause()
+        notifyStateChange()
     }
 
     fun resume() {
+        isPlayRequested = true
         exoPlayer?.play()
+        notifyStateChange()
+    }
+
+    fun hasCurrentMedia(): Boolean {
+        return exoPlayer?.currentMediaItem != null
     }
 
     fun seekTo(positionMs: Long) {
-        exoPlayer?.seekTo(positionMs)
+        val validPos = positionMs.coerceAtLeast(0)
+        if (isResolvingUrl || exoPlayer?.currentMediaItem == null) {
+            pendingSeekPositionMs = validPos
+            val duration = exoPlayer?.duration?.coerceAtLeast(0) ?: 0
+            val isPlaying = isPlayRequested && (exoPlayer?.isPlaying == true)
+            stateChangeListener?.invoke(isPlaying, validPos, duration, isResolvingUrl && isPlayRequested)
+        } else {
+            pendingSeekPositionMs = null
+            exoPlayer?.seekTo(validPos)
+        }
     }
 
     fun isPlaying(): Boolean {
-        return exoPlayer?.isPlaying == true
+        return (exoPlayer?.isPlaying == true) && isPlayRequested
     }
 
     fun getDuration(): Long {
@@ -450,7 +585,7 @@ object PlaybackManager {
     }
 
     fun getCurrentPosition(): Long {
-        return exoPlayer?.currentPosition?.coerceAtLeast(0) ?: 0
+        return pendingSeekPositionMs ?: (exoPlayer?.currentPosition?.coerceAtLeast(0) ?: 0)
     }
 
     private fun startProgressPolling() {
@@ -470,13 +605,32 @@ object PlaybackManager {
     }
 
     private fun notifyStateChange() {
-        val isPlaying = exoPlayer?.isPlaying == true
+        val isPlaying = (exoPlayer?.isPlaying == true) && isPlayRequested
         val duration = exoPlayer?.duration?.coerceAtLeast(0) ?: 0
-        val position = exoPlayer?.currentPosition?.coerceAtLeast(0) ?: 0
+        val position = pendingSeekPositionMs ?: (exoPlayer?.currentPosition?.coerceAtLeast(0) ?: 0)
         val isLocalFile = exoPlayer?.currentMediaItem?.localConfiguration?.uri?.scheme == "file"
         val isBuffering = exoPlayer?.playbackState == Player.STATE_BUFFERING
-        val isLoading = isResolvingUrl || (isBuffering && !isLocalFile)
+        val isLoading = (isResolvingUrl || (isBuffering && !isLocalFile)) && isPlayRequested
         stateChangeListener?.invoke(isPlaying, position, duration, isLoading)
+        broadcastPlaybackStatus(notifTitle, notifArtist, isPlaying)
+    }
+
+    private fun broadcastPlaybackStatus(songTitle: String?, artist: String?, isPlaying: Boolean) {
+        val ctx = appContext ?: return
+        val prefs = ctx.getSharedPreferences("snitify_settings", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("device_broadcast_status", false)) return
+
+        try {
+            val intent = Intent("com.android.music.metachanged").apply {
+                putExtra("track", songTitle ?: "")
+                putExtra("artist", artist ?: "")
+                putExtra("playing", isPlaying)
+                putExtra("package", ctx.packageName)
+            }
+            ctx.sendBroadcast(intent)
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error sending music broadcast")
+        }
     }
 
     fun fadeAndStop(onComplete: () -> Unit) {
@@ -499,6 +653,9 @@ object PlaybackManager {
     }
 
     fun stopPlaybackAndService() {
+        isPlayRequested = false
+        pendingSeekPositionMs = null
+        lastRequestedSongId = null
         playJob?.cancel()
         playJob = null
         isResolvingUrl = false
@@ -514,6 +671,8 @@ object PlaybackManager {
         stopPlaybackService()
         mediaSession?.release()
         mediaSession = null
+        loudnessEnhancer?.release()
+        loudnessEnhancer = null
         exoPlayer?.release()
         exoPlayer = null
     }
