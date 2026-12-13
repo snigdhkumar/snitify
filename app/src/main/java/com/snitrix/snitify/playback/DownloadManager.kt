@@ -431,33 +431,61 @@ object DownloadManager {
         val sourceFile = File(localPath)
         if (!sourceFile.exists()) return false
 
+        val rawName = "${song.title} - ${song.artist}"
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .ifBlank { "Snitify_Track" }
+        val fileName = "$rawName.m4a"
+
         return try {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                 val resolver = context.contentResolver
                 val contentValues = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, "${song.title} - ${song.artist}.m4a")
+                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName)
                     put(android.provider.MediaStore.Downloads.MIME_TYPE, "audio/mp4")
                     put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                    put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
                 }
 
                 val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues) ?: return false
-                resolver.openOutputStream(uri)?.use { outputStream ->
-                    java.io.FileInputStream(sourceFile).use { inputStream ->
-                        inputStream.copyTo(outputStream)
+                try {
+                    val stream = resolver.openOutputStream(uri)
+                    if (stream == null) {
+                        resolver.delete(uri, null, null)
+                        return false
                     }
+                    stream.use { outputStream ->
+                        java.io.FileInputStream(sourceFile).use { inputStream ->
+                            inputStream.copyTo(outputStream)
+                        }
+                    }
+                    val finishValues = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+                    }
+                    resolver.update(uri, finishValues, null, null)
+                    true
+                } catch (e: Exception) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    throw e
                 }
-                true
             } else {
                 val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
                 if (!downloadsDir.exists()) {
                     downloadsDir.mkdirs()
                 }
-                val destFile = File(downloadsDir, "${song.title} - ${song.artist}.m4a")
+                val destFile = File(downloadsDir, fileName)
                 java.io.FileInputStream(sourceFile).use { inputStream ->
                     java.io.FileOutputStream(destFile).use { outputStream ->
                         inputStream.copyTo(outputStream)
                     }
                 }
+                android.media.MediaScannerConnection.scanFile(
+                    context,
+                    arrayOf(destFile.absolutePath),
+                    arrayOf("audio/mp4"),
+                    null
+                )
                 true
             }
         } catch (e: Exception) {

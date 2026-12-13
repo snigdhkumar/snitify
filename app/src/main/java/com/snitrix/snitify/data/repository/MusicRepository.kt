@@ -72,14 +72,19 @@ class MusicRepository {
         "sound_recorder/call", "soundrecorder/call", "voice_recorder/call", "voicerecorder/call",
         "miui/sound_recorder", "cubecallrecorder", "cube call recorder",
         "autocallrecorder", "auto call recorder", "automatic call recorder",
-        "truecaller", "callapp", "acrcalls", "boldbeast"
+        "truecaller", "callapp", "acrcalls", "boldbeast",
+        "whatsapp", "com.whatsapp", "whatsapp audio", "whatsapp voice", "whatsapp business"
     )
 
     private val CALL_RECORDING_ALBUMS = setOf(
         "call", "calls", "call recording", "call recordings", "call record", "call records",
         "phone record", "phonerecord", "phone records", "sound recorder", "voice recorder",
-        "voice call", "call_rec"
+        "voice call", "call_rec",
+        "whatsapp", "whatsapp audio", "whatsapp voice notes",
+        "whatsapp business audio", "whatsapp business voice notes"
     )
+
+    private val WHATSAPP_FILENAME_REGEX = Regex("^(ptt|aud)-\\d{8}-wa\\d+.*", RegexOption.IGNORE_CASE)
 
     fun isCallRecordingOrNonMusic(
         path: String,
@@ -109,6 +114,10 @@ class MusicRepository {
         }
 
         if (CALL_RECORDING_ALBUMS.contains(lowerAlbum)) return true
+
+        if (WHATSAPP_FILENAME_REGEX.matches(lowerTitle) || lowerTitle.contains("-wa0")) {
+            return true
+        }
 
         if (lowerArtist == "call recording" || lowerArtist == "voice call" || lowerArtist == "phone record") {
             return true

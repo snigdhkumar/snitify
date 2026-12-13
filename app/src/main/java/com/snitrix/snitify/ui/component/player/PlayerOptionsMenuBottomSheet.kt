@@ -1,6 +1,10 @@
 package com.snitrix.snitify.ui.component.player
 
+import android.app.Activity
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +48,7 @@ import com.snitrix.snitify.data.model.Song
 import com.snitrix.snitify.playback.DownloadStatus
 import com.snitrix.snitify.ui.component.TransparentDialogSystemBars
 import com.snitrix.snitify.ui.theme.ThemeManager
+import com.snitrix.snitify.ui.viewmodel.LocalDeleteResult
 import com.snitrix.snitify.ui.viewmodel.MusicViewModel
 
 import androidx.compose.material3.AlertDialog
@@ -95,6 +100,21 @@ fun PlayerOptionsMenuBottomSheet(
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showDeleteLocalSongConfirmDialog by remember { mutableStateOf(false) }
     var isRemovedFromPlaylist by remember { mutableStateOf(false) }
+    var pendingDeleteSong by remember { mutableStateOf<Song?>(null) }
+
+    val deletePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val target = pendingDeleteSong
+        pendingDeleteSong = null
+        if (result.resultCode == Activity.RESULT_OK && target != null) {
+            viewModel.onLocalSongDeletePermissionGranted(target)
+            Toast.makeText(context, "Song deleted from device", Toast.LENGTH_SHORT).show()
+            onDismiss()
+        } else {
+            Toast.makeText(context, "Delete cancelled", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val purpleGradient = Brush.linearGradient(
         colors = listOf(Color(0xFF450AF5), Color(0xFF8E44AD), Color(0xFFC39BD3))
@@ -309,6 +329,42 @@ fun PlayerOptionsMenuBottomSheet(
 
             // Option 3: Download song / Cancel download (X%) / Delete download / Delete local song
             val isLocal = song.isLocal
+            if (isDownloaded && !isLocal) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            Toast.makeText(context, "Saving to Downloads...", Toast.LENGTH_SHORT).show()
+                            viewModel.saveToPublicDownloadsAsync(song) { saved ->
+                                Toast.makeText(
+                                    context,
+                                    if (saved) "Saved to Downloads" else "Failed to save to Downloads",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            onDismiss()
+                        }
+                        .padding(vertical = 14.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_download),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+
+                    Spacer(modifier = Modifier.width(18.dp))
+
+                    Text(
+                        text = "Save to device",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -571,13 +627,22 @@ fun PlayerOptionsMenuBottomSheet(
                 Button(
                     onClick = {
                         showDeleteLocalSongConfirmDialog = false
-                        val deleted = viewModel.deleteLocalSong(song)
-                        if (deleted) {
-                            Toast.makeText(context, "Song deleted from device", Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(context, "Failed to delete song", Toast.LENGTH_SHORT).show()
+                        when (val result = viewModel.deleteLocalSongWithResult(song)) {
+                            is LocalDeleteResult.Deleted -> {
+                                Toast.makeText(context, "Song deleted from device", Toast.LENGTH_SHORT).show()
+                                onDismiss()
+                            }
+                            is LocalDeleteResult.RequiresPermission -> {
+                                pendingDeleteSong = song
+                                deletePermissionLauncher.launch(
+                                    IntentSenderRequest.Builder(result.intentSender).build()
+                                )
+                            }
+                            is LocalDeleteResult.Failed -> {
+                                Toast.makeText(context, "Failed to delete song", Toast.LENGTH_SHORT).show()
+                                onDismiss()
+                            }
                         }
-                        onDismiss()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen)
                 ) {

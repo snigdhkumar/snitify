@@ -64,6 +64,12 @@ data class PlaybackSourceInfo(
     val title: String = ""
 )
 
+sealed interface LocalDeleteResult {
+    data object Deleted : LocalDeleteResult
+    data class RequiresPermission(val intentSender: android.content.IntentSender) : LocalDeleteResult
+    data object Failed : LocalDeleteResult
+}
+
 @OptIn(FlowPreview::class)
 class MusicViewModel(
     private val repository: MusicRepository,
@@ -1481,6 +1487,10 @@ class MusicViewModel(
     }
 
     fun deleteLocalSong(song: Song): Boolean {
+        return deleteLocalSongWithResult(song) is LocalDeleteResult.Deleted
+    }
+
+    fun deleteLocalSongWithResult(song: Song): LocalDeleteResult {
         return try {
             val contentUri = if (song.id.startsWith("content://")) {
                 android.net.Uri.parse(song.id)
@@ -1498,6 +1508,20 @@ class MusicViewModel(
                 try {
                     val rows = context.contentResolver.delete(contentUri, null, null)
                     deleted = rows > 0
+                } catch (e: SecurityException) {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                        val pendingIntent = android.provider.MediaStore.createDeleteRequest(
+                            context.contentResolver,
+                            listOf(contentUri)
+                        )
+                        return LocalDeleteResult.RequiresPermission(pendingIntent.intentSender)
+                    }
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q &&
+                        e is android.app.RecoverableSecurityException
+                    ) {
+                        return LocalDeleteResult.RequiresPermission(e.userAction.actionIntent.intentSender)
+                    }
+                    Timber.e(e, "MediaStore delete security exception for: ${song.id}")
                 } catch (e: Exception) {
                     Timber.e(e, "MediaStore delete failed for: ${song.id}")
                 }
@@ -1511,19 +1535,33 @@ class MusicViewModel(
                 }
             }
 
-            // Remove from favorite if present
-            DatabaseManager.removeFavorite(song.id)
-            _likedTrackIds.value = _likedTrackIds.value - song.id
-
-            // Remove from deviceSongs and reload
-            _deviceSongs.value = _deviceSongs.value.filter { it.id != song.id }
-            loadDeviceSongs()
-            refreshFavorites()
-            true
+            if (deleted) {
+                finalizeLocalSongDeletion(song)
+                LocalDeleteResult.Deleted
+            } else {
+                LocalDeleteResult.Failed
+            }
         } catch (e: Exception) {
             Timber.e(e, "Error deleting local song: ${song.id}")
-            false
+            LocalDeleteResult.Failed
         }
+    }
+
+    fun onLocalSongDeletePermissionGranted(song: Song) {
+        finalizeLocalSongDeletion(song)
+    }
+
+    private fun finalizeLocalSongDeletion(song: Song) {
+        DatabaseManager.removeFavorite(song.id)
+        DatabaseManager.removeRecentlyPlayed(song.id)
+        _likedTrackIds.value = _likedTrackIds.value - song.id
+        _deviceSongs.value = _deviceSongs.value.filter { it.id != song.id }
+        if (_currentTrack.value?.id == song.id) {
+            stopPlaybackAndClear()
+        }
+        loadDeviceSongs()
+        refreshFavorites()
+        refreshRecentlyPlayed()
     }
 
 
@@ -1662,6 +1700,15 @@ class MusicViewModel(
 
     fun saveToPublicDownloads(song: Song): Boolean {
         return DownloadManager.saveToPublicDownloads(context, song)
+    }
+
+    fun saveToPublicDownloadsAsync(song: Song, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val success = DownloadManager.saveToPublicDownloads(context, song)
+            withContext(Dispatchers.Main) {
+                onResult(success)
+            }
+        }
     }
 
     fun addSongToPlaylist(playlistId: Long, song: Song) {
