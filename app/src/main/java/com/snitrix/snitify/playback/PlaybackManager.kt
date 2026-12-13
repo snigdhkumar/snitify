@@ -33,6 +33,7 @@ object PlaybackManager {
 
     private var exoPlayer: ExoPlayer? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var loudnessEnhancerSessionId: Int = C.AUDIO_SESSION_ID_UNSET
     var mediaSession: MediaSession? = null
         private set
 
@@ -46,6 +47,12 @@ object PlaybackManager {
         private set
     @Volatile private var pendingSeekPositionMs: Long? = null
     private var lastRequestedSongId: String? = null
+    private var lastLocalPath: String? = null
+    private var lastTitle: String? = null
+    private var lastArtist: String? = null
+    private var lastArtUrl: String? = null
+    private var lastStreamResolvedAtMs: Long = 0L
+    private var hasRetriedCurrentStream: Boolean = false
 
     fun getAudioSessionId(): Int {
         return exoPlayer?.audioSessionId ?: C.AUDIO_SESSION_ID_UNSET
@@ -56,8 +63,14 @@ object PlaybackManager {
             val sessionId = exoPlayer?.audioSessionId ?: C.AUDIO_SESSION_ID_UNSET
             if (sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId != 0) {
                 if (enabled) {
+                    if (loudnessEnhancer != null && loudnessEnhancerSessionId != sessionId) {
+                        loudnessEnhancer?.release()
+                        loudnessEnhancer = null
+                        loudnessEnhancerSessionId = C.AUDIO_SESSION_ID_UNSET
+                    }
                     if (loudnessEnhancer == null) {
                         loudnessEnhancer = LoudnessEnhancer(sessionId)
+                        loudnessEnhancerSessionId = sessionId
                     }
                     loudnessEnhancer?.setTargetGain(800) // +8 dB leveling
                     loudnessEnhancer?.enabled = true
@@ -65,6 +78,7 @@ object PlaybackManager {
                     loudnessEnhancer?.enabled = false
                     loudnessEnhancer?.release()
                     loudnessEnhancer = null
+                    loudnessEnhancerSessionId = C.AUDIO_SESSION_ID_UNSET
                 }
             }
         } catch (e: Throwable) {
@@ -207,9 +221,13 @@ object PlaybackManager {
         }
     }
 
-    private fun startPlaybackService() {
+    private fun startPlaybackService(promoteForeground: Boolean = false) {
         val ctx = appContext ?: return
-        val intent = Intent(ctx, PlaybackService::class.java)
+        val intent = Intent(ctx, PlaybackService::class.java).apply {
+            if (promoteForeground) {
+                action = PlaybackService.ACTION_PROMOTE_FOREGROUND
+            }
+        }
         try {
             androidx.core.content.ContextCompat.startForegroundService(ctx, intent)
         } catch (e: Exception) {
@@ -238,11 +256,12 @@ object PlaybackManager {
 
             val player = ExoPlayer.Builder(context.applicationContext)
                 .setMediaSourceFactory(mediaSourceFactory)
+                .setHandleAudioBecomingNoisy(true)
+                .setWakeMode(C.WAKE_MODE_NETWORK)
+                .setAudioAttributes(audioAttributes, true)
                 .build().apply {
                 repeatMode = Player.REPEAT_MODE_OFF
                 playWhenReady = true
-                setAudioAttributes(audioAttributes, true)
-                setWakeMode(C.WAKE_MODE_LOCAL)
                 addListener(object : Player.Listener {
                     override fun onAudioSessionIdChanged(audioSessionId: Int) {
                         val prefs = appContext?.getSharedPreferences("snitify_settings", Context.MODE_PRIVATE)
@@ -251,16 +270,24 @@ object PlaybackManager {
                     }
 
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
-                        notifyStateChange()
                         if (isPlaying) {
+                            isPlayRequested = true
                             startProgressPolling()
-                            startPlaybackService()
+                            startPlaybackService(promoteForeground = false)
                         } else {
                             stopProgressPolling()
                             if (playbackState == Player.STATE_IDLE) {
                                 stopPlaybackService()
                             }
                         }
+                        notifyStateChange()
+                    }
+
+                    override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+                        if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
+                            Timber.tag(TAG).w("Playback suppressed: reason=$playbackSuppressionReason")
+                        }
+                        notifyStateChange()
                     }
 
                     override fun onPlaybackStateChanged(playbackState: Int) {
@@ -274,7 +301,20 @@ object PlaybackManager {
                     }
 
                     override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                        Timber.tag(TAG).e(error, "ExoPlayer error: ${error.message}")
+                        Timber.tag(TAG).e(error, "ExoPlayer error (code=${error.errorCode}): ${error.message}")
+                        val retryId = lastRequestedSongId
+                        val ctx = appContext
+                        if (!hasRetriedCurrentStream && retryId != null && ctx != null && lastLocalPath == null && isPlayRequested) {
+                            hasRetriedCurrentStream = true
+                            val savedPosition = currentPosition.coerceAtLeast(0L)
+                            streamUrlCache.remove(retryId)
+                            Timber.tag(TAG).i("Attempting stream recovery for $retryId at ${savedPosition}ms")
+                            scope.launch(Dispatchers.Main) {
+                                pendingSeekPositionMs = savedPosition
+                                play(ctx, retryId, lastLocalPath, lastTitle, lastArtist, lastArtUrl)
+                            }
+                            return
+                        }
                         scope.launch(Dispatchers.Main) {
                             trackEndedListener?.invoke()
                         }
@@ -296,6 +336,14 @@ object PlaybackManager {
             )
 
             val forwardingPlayer = object : androidx.media3.common.ForwardingPlayer(player) {
+                override fun play() {
+                    this@PlaybackManager.resume()
+                }
+
+                override fun pause() {
+                    this@PlaybackManager.pause()
+                }
+
                 override fun isCommandAvailable(command: Int): Boolean {
                     if (command == Player.COMMAND_SEEK_TO_NEXT || command == Player.COMMAND_SEEK_TO_PREVIOUS) {
                         return true
@@ -328,54 +376,26 @@ object PlaybackManager {
         stateChangeListener = listener
     }
 
-    private fun extractLocalArtworkData(localPathOrUri: String?, artUrl: String?): ByteArray? {
-        val target = when {
-            artUrl != null && (artUrl.startsWith("/") || artUrl.startsWith("content://") || artUrl.startsWith("file://")) -> artUrl
-            localPathOrUri != null && (localPathOrUri.startsWith("/") || localPathOrUri.startsWith("content://") || localPathOrUri.startsWith("file://")) -> localPathOrUri
-            else -> null
-        } ?: return null
 
-        return try {
-            val retriever = android.media.MediaMetadataRetriever()
-            val context = appContext
-            if (target.startsWith("content://") && context != null) {
-                retriever.setDataSource(context, Uri.parse(target))
-            } else if (target.startsWith("file://")) {
-                retriever.setDataSource(target.removePrefix("file://"))
-            } else if (target.startsWith("/")) {
-                retriever.setDataSource(target)
-            } else {
-                return null
-            }
-            val picture = retriever.embeddedPicture
-            retriever.release()
-            picture
-        } catch (e: Exception) {
-            null
-        }
-    }
 
     private fun createMediaItem(videoId: String, localPath: String?, title: String?, artist: String?, artUrl: String?, streamUri: Uri? = null): MediaItem {
         val t = title ?: notifTitle.ifEmpty { "Metrolist" }
         val a = artist ?: notifArtist.ifEmpty { "" }
         val u = artUrl ?: notifArtUrl
 
-        val defaultUri = Uri.parse("android.resource://" + (appContext?.packageName ?: "com.snitrix.snitify") + "/" + com.snitrix.snitify.R.drawable.defaultthumbnail)
+        val defaultUri = Uri.parse("android.resource://" + (appContext?.packageName ?: "com.snitrix.snitify") + "/" + com.snitrix.snitify.R.drawable.encore_icon_track_24)
 
         val metadataBuilder = MediaMetadata.Builder()
             .setTitle(t)
             .setArtist(a)
 
-        val artworkBytes = extractLocalArtworkData(localPath ?: videoId, u)
-        if (artworkBytes != null && artworkBytes.isNotEmpty()) {
-            metadataBuilder.setArtworkData(artworkBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+        val isLocalTrack = (localPath != null && (localPath.startsWith("/") || localPath.startsWith("content://") || localPath.startsWith("file://"))) ||
+                           videoId.startsWith("content://") || videoId.startsWith("file://") || videoId.startsWith("local_") || videoId.startsWith("/")
+
+        if (!isLocalTrack && (u.startsWith("http://") || u.startsWith("https://"))) {
+            metadataBuilder.setArtworkUri(Uri.parse(u))
         } else {
-            val artUri = when {
-                u.startsWith("http") || u.startsWith("content://") || u.startsWith("file://") -> Uri.parse(u)
-                u.startsWith("/") -> Uri.fromFile(java.io.File(u))
-                else -> defaultUri
-            }
-            metadataBuilder.setArtworkUri(artUri)
+            metadataBuilder.setArtworkUri(defaultUri)
         }
 
         val uri = when {
@@ -423,17 +443,25 @@ object PlaybackManager {
     fun play(context: Context, videoId: String, localPath: String? = null, title: String? = null, artist: String? = null, artUrl: String? = null) {
         init(context)
         DatabaseManager.init(context)
-        startPlaybackService()
+        startPlaybackService(promoteForeground = true)
 
         isPlayRequested = true
         if (videoId != lastRequestedSongId) {
             pendingSeekPositionMs = null
             lastRequestedSongId = videoId
+            hasRetriedCurrentStream = false
         }
+        lastLocalPath = localPath
+        lastTitle = title
+        lastArtist = artist
+        lastArtUrl = artUrl
 
         if (title != null) notifTitle = title
         if (artist != null) notifArtist = artist
         if (artUrl != null) notifArtUrl = artUrl
+
+        // Ensure full volume in case fadeAndStop or ducking ran previously
+        exoPlayer?.volume = 1.0f
 
         // Stop current audio immediately and notify state
         exoPlayer?.stop()
@@ -465,6 +493,7 @@ object PlaybackManager {
         val cachedStreamUrl = streamUrlCache.remove(videoId)
         if (cachedStreamUrl != null) {
             isResolvingUrl = false
+            lastStreamResolvedAtMs = System.currentTimeMillis()
             notifyStateChange()
             playJob?.cancel()
             val item = createMediaItem(videoId, localPath, title, artist, artUrl, Uri.parse(cachedStreamUrl))
@@ -526,6 +555,7 @@ object PlaybackManager {
             releaseWakeLock()
             isResolvingUrl = false
             if (streamUrl != null) {
+                lastStreamResolvedAtMs = System.currentTimeMillis()
                 val item = createMediaItem(videoId, localPath, title, artist, notifArtUrl, Uri.parse(streamUrl))
                 playMediaItem(item)
             } else {
@@ -554,12 +584,47 @@ object PlaybackManager {
     }
 
     fun resume() {
+        val player = exoPlayer ?: return
+        val ctx = appContext
         isPlayRequested = true
-        exoPlayer?.play()
+        if (player.volume < 1f) {
+            player.volume = 1f
+        }
+        // Promote PlaybackService to foreground BEFORE calling player.play() so Android/ColorOS
+        // does not silence audio output when resuming from lock screen or background.
+        startPlaybackService(promoteForeground = true)
+
+        val streamAgeMs = if (lastStreamResolvedAtMs > 0L) System.currentTimeMillis() - lastStreamResolvedAtMs else 0L
+        val isRemoteStream = lastLocalPath == null && lastRequestedSongId != null &&
+            DatabaseManager.getDownloadPath(lastRequestedSongId!!) == null
+        val isUrlLikelyExpired = isRemoteStream && streamAgeMs > 4 * 60 * 60 * 1000L
+
+        if ((player.playbackState == Player.STATE_IDLE || isUrlLikelyExpired) && ctx != null && lastRequestedSongId != null) {
+            val savedPosition = player.currentPosition.coerceAtLeast(0L)
+            pendingSeekPositionMs = savedPosition
+            streamUrlCache.remove(lastRequestedSongId)
+            hasRetriedCurrentStream = false
+            play(ctx, lastRequestedSongId!!, lastLocalPath, lastTitle, lastArtist, lastArtUrl)
+            return
+        }
+
+        if (player.playbackState == Player.STATE_ENDED) {
+            player.seekTo(0)
+        }
+        player.play()
         notifyStateChange()
     }
 
+    fun setPendingSeek(positionMs: Long) {
+        pendingSeekPositionMs = positionMs.coerceAtLeast(0L)
+    }
+
     fun hasCurrentMedia(): Boolean {
+        val player = exoPlayer ?: return false
+        return player.currentMediaItem != null && player.playbackState != Player.STATE_IDLE
+    }
+
+    fun hasPlayableMedia(): Boolean {
         return exoPlayer?.currentMediaItem != null
     }
 
@@ -604,8 +669,15 @@ object PlaybackManager {
         notifyStateChange()
     }
 
+    fun syncState() {
+        if (exoPlayer?.isPlaying == true) {
+            isPlayRequested = true
+        }
+        notifyStateChange()
+    }
+
     private fun notifyStateChange() {
-        val isPlaying = (exoPlayer?.isPlaying == true) && isPlayRequested
+        val isPlaying = (exoPlayer?.isPlaying == true)
         val duration = exoPlayer?.duration?.coerceAtLeast(0) ?: 0
         val position = pendingSeekPositionMs ?: (exoPlayer?.currentPosition?.coerceAtLeast(0) ?: 0)
         val isLocalFile = exoPlayer?.currentMediaItem?.localConfiguration?.uri?.scheme == "file"
@@ -673,6 +745,7 @@ object PlaybackManager {
         mediaSession = null
         loudnessEnhancer?.release()
         loudnessEnhancer = null
+        loudnessEnhancerSessionId = C.AUDIO_SESSION_ID_UNSET
         exoPlayer?.release()
         exoPlayer = null
     }

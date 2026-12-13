@@ -13,14 +13,16 @@ data class Song(
     val artist: String,
     val album: String,
     val duration: Int, // in seconds
-    val coverUrl: String
+    val coverUrl: String,
+    val dateAdded: Long = 0L // timestamp in seconds
 ) {
     val isLocal: Boolean
         get() = id.startsWith("content://") || id.startsWith("file://") || id.startsWith("local_") || id.startsWith("/")
 
-    /** Returns a Coil-loadable model: local file, content URI, HTTP URL, or defaultthumbnail fallback */
-    val finalCover: Any
+    /** Returns a Coil-loadable model: default music logo for local files, HTTP URL for online files, or null if unresolved */
+    val finalCover: Any?
         get() = when {
+            isLocal -> R.drawable.encore_icon_track_24
             coverUrl.isNotBlank() && coverUrl != "null" && coverUrl != "defaultthumbnail" -> {
                 when {
                     coverUrl.startsWith("http://") || coverUrl.startsWith("https://") -> coverUrl
@@ -32,18 +34,16 @@ data class Song(
                         } else if (id.length == 11 && id.all { it.isLetterOrDigit() || it == '_' || it == '-' }) {
                             getYouTubeLowResThumbnail(id)
                         } else {
-                            R.drawable.defaultthumbnail
+                            null
                         }
                     }
                     else -> coverUrl
                 }
             }
-            id.startsWith("content://") || id.startsWith("file://") -> android.net.Uri.parse(id)
-            id.startsWith("/") -> java.io.File(id)
             id.length == 11 && id.all { it.isLetterOrDigit() || it == '_' || it == '-' } -> {
                 getYouTubeLowResThumbnail(id)
             }
-            else -> R.drawable.defaultthumbnail
+            else -> null
         }
 
     /** Returns a new Song instance upgraded with 1080p high-resolution cover URL */

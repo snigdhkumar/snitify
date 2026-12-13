@@ -15,7 +15,9 @@ import java.util.Calendar
 data class CachedHomeFeed(
     val timestamp: Long,
     val fallbackShortcuts: List<Song>,
-    val shelves: List<HomeShelf>
+    val shelves: List<HomeShelf>,
+    val artists: List<String> = emptyList(),
+    val languages: List<String> = emptyList()
 )
 
 class HomeFeedCacheManager(private val context: Context) {
@@ -26,11 +28,16 @@ class HomeFeedCacheManager(private val context: Context) {
     private var memoryCachedFeed: CachedHomeFeed? = null
 
     /**
-     * Checks if the cached data was fetched on the same calendar day (in local time).
+     * Checks if the cached data was fetched today AND matches the current artist/language selections.
      */
-    fun isCacheFromToday(): Boolean {
+    fun isCacheValidFor(selectedArtists: List<String>, selectedLanguages: List<String>): Boolean {
         val current = memoryCachedFeed ?: loadCache() ?: return false
-        return isSameDay(current.timestamp, System.currentTimeMillis())
+        if (!isSameDay(current.timestamp, System.currentTimeMillis())) return false
+        val cachedArtists = current.artists.map { it.lowercase().trim() }.toSet()
+        val targetArtists = selectedArtists.map { it.lowercase().trim() }.toSet()
+        val cachedLangs = current.languages.map { it.lowercase().trim() }.toSet()
+        val targetLangs = selectedLanguages.map { it.lowercase().trim() }.toSet()
+        return cachedArtists == targetArtists && cachedLangs == targetLangs
     }
 
     fun isSameDay(timeA: Long, timeB: Long): Boolean {
@@ -56,11 +63,15 @@ class HomeFeedCacheManager(private val context: Context) {
             val timestamp = root.optLong("timestamp", 0L)
             val shortcuts = parseSongList(root.optJSONArray("fallbackShortcuts"))
             val shelves = parseShelvesList(root.optJSONArray("shelves"))
+            val artists = parseStringList(root.optJSONArray("artists"))
+            val languages = parseStringList(root.optJSONArray("languages"))
 
             val feed = CachedHomeFeed(
                 timestamp = timestamp,
                 fallbackShortcuts = shortcuts,
-                shelves = shelves
+                shelves = shelves,
+                artists = artists,
+                languages = languages
             )
             memoryCachedFeed = feed
             feed
@@ -77,11 +88,15 @@ class HomeFeedCacheManager(private val context: Context) {
     fun saveCache(
         shelves: List<HomeShelf>,
         fallbackShortcuts: List<Song>,
+        artists: List<String> = memoryCachedFeed?.artists ?: emptyList(),
+        languages: List<String> = memoryCachedFeed?.languages ?: emptyList(),
         timestamp: Long = System.currentTimeMillis()
     ) {
         try {
             val root = JSONObject().apply {
                 put("timestamp", timestamp)
+                put("artists", JSONArray(artists))
+                put("languages", JSONArray(languages))
 
                 val shortcutsArray = JSONArray()
                 fallbackShortcuts.forEach { song ->
@@ -111,7 +126,7 @@ class HomeFeedCacheManager(private val context: Context) {
                 Timber.d("Home feed cache saved successfully (${shelves.size} shelves)")
             }
 
-            val newFeed = CachedHomeFeed(timestamp, fallbackShortcuts, shelves)
+            val newFeed = CachedHomeFeed(timestamp, fallbackShortcuts, shelves, artists, languages)
             memoryCachedFeed = newFeed
 
             // Pre-cache song thumbnails on disk so images render instantly offline
@@ -161,6 +176,16 @@ class HomeFeedCacheManager(private val context: Context) {
         for (i in 0 until array.length()) {
             val obj = array.optJSONObject(i) ?: continue
             list.add(jsonToSong(obj))
+        }
+        return list
+    }
+
+    private fun parseStringList(array: JSONArray?): List<String> {
+        if (array == null) return emptyList()
+        val list = mutableListOf<String>()
+        for (i in 0 until array.length()) {
+            val value = array.optString(i, "").trim()
+            if (value.isNotEmpty()) list.add(value)
         }
         return list
     }

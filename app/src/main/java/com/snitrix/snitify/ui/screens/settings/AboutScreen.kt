@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.snitrix.snitify.BuildConfig
 import com.snitrix.snitify.R
 import com.snitrix.snitify.ui.theme.CircularSp
 
@@ -103,11 +104,12 @@ fun AboutScreen(
         ) {
             // Version Row (Tappable to copy)
             item {
+                val versionLabel = "${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
                 SpotifyAboutRow(
                     title = "Version",
-                    subtitle = "8.0 (Build 8)",
+                    subtitle = versionLabel,
                     onClick = {
-                        clipboardManager.setText(AnnotatedString("8.0 (Build 8)"))
+                        clipboardManager.setText(AnnotatedString(versionLabel))
                         Toast.makeText(context, "Copied to clipboard.", Toast.LENGTH_SHORT).show()
                     }
                 )
@@ -193,7 +195,7 @@ fun AboutScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Version 8.0 (Build 8) • Snitify",
+                        text = "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • Snitify",
                         color = Color(0xFF6A6A6A),
                         fontSize = 11.sp
                     )

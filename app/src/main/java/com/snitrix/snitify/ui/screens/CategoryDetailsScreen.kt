@@ -284,10 +284,22 @@ fun CategoryDetailsScreen(
         mutableStateOf(prefs.getString("sort_category_${categoryType.name}", "adding_time_new_old") ?: "adding_time_new_old")
     }
 
-    val filteredSongs = remember(rawSongs, sortOption) {
+    val filteredSongs = remember(rawSongs, sortOption, categoryType) {
         when (sortOption) {
-            "adding_time_new_old" -> rawSongs
-            "adding_time_old_new" -> rawSongs.reversed()
+            "adding_time_new_old" -> {
+                if (categoryType == CategoryType.LOCAL_FILES) {
+                    rawSongs.sortedByDescending { it.dateAdded }
+                } else {
+                    rawSongs
+                }
+            }
+            "adding_time_old_new" -> {
+                if (categoryType == CategoryType.LOCAL_FILES) {
+                    rawSongs.sortedBy { it.dateAdded }
+                } else {
+                    rawSongs.reversed()
+                }
+            }
             "title_az" -> rawSongs.sortedBy { it.title.lowercase() }
             "title_za" -> rawSongs.sortedByDescending { it.title.lowercase() }
             else -> rawSongs

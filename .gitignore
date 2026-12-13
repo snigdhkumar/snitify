@@ -79,3 +79,7 @@ walkthrough.md
 __pycache__/
 *.pyc
 README.md
+context
+context/
+context.md
+

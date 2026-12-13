@@ -135,7 +135,7 @@ object DatabaseManager {
 
     fun getAllDownloads(): List<Song> {
         val list = mutableListOf<Song>()
-        val cursor = db.query("downloads", null, null, null, null, null, "title ASC")
+        val cursor = db.query("downloads", null, null, null, null, null, "rowid DESC")
         if (cursor.moveToFirst()) {
             do {
                 val id       = cursor.getString(cursor.getColumnIndexOrThrow("id"))

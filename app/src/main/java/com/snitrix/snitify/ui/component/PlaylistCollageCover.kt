@@ -48,7 +48,7 @@ fun PlaylistCollageCover(
             .mapNotNull { song ->
                 val cover = song.finalCover
                 when (cover) {
-                    is Int -> if (cover != com.snitrix.snitify.R.drawable.defaultthumbnail) cover else null
+                    is Int -> if (cover != com.snitrix.snitify.R.drawable.encore_icon_track_24) cover else null
                     is String -> if (cover.isNotBlank() && cover != "null" && cover != "defaultthumbnail") cover else null
                     else -> cover
                 }
@@ -117,6 +117,13 @@ fun PlaylistCollageCover(
                     contentScale = ContentScale.Crop,
                     shape = androidx.compose.ui.graphics.RectangleShape,
                     modifier = Modifier.fillMaxSize()
+                )
+            }
+            songs.isNotEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .shimmerBackground(androidx.compose.ui.graphics.RectangleShape)
                 )
             }
             else -> {

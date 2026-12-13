@@ -140,6 +140,11 @@ class MainActivity : ComponentActivity() {
         handleDownloadsIntent(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        PlaybackManager.syncState()
+    }
+
     private fun handleDownloadsIntent(intent: android.content.Intent?) {
         if (intent?.getBooleanExtra("navigate_to_downloads", false) == true) {
             viewModel.selectTab("library")
@@ -149,6 +154,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        PlaybackManager.release()
+        if (!isChangingConfigurations && !PlaybackManager.isPlaying() && !PlaybackManager.hasPlayableMedia()) {
+            PlaybackManager.release()
+        }
     }
 }

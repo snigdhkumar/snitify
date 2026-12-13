@@ -4,11 +4,11 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Uri
 import androidx.media3.database.StandaloneDatabaseProvider
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.metrolist.innertube.strategy.ContentHints
 import com.snitrix.snitify.constants.AudioQuality
 import com.snitrix.snitify.data.model.Song
@@ -17,8 +17,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 object CacheManager {
     private const val TAG = "CacheManager"
@@ -28,6 +30,17 @@ object CacheManager {
     private var simpleCache: SimpleCache? = null
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val streamHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
 
     @Synchronized
     fun getCache(context: Context): SimpleCache {
@@ -43,8 +56,7 @@ object CacheManager {
 
     fun getCacheDataSourceFactory(context: Context): CacheDataSource.Factory {
         val cache = getCache(context)
-        val httpFactory = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
+        val httpFactory = OkHttpDataSource.Factory(streamHttpClient)
             .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
         val defaultDataSourceFactory = androidx.media3.datasource.DefaultDataSource.Factory(context, httpFactory)
         return CacheDataSource.Factory()
@@ -88,9 +100,11 @@ object CacheManager {
 
             val streamUrl = playbackData?.streamUrl ?: return
             val cache = getCache(context)
+            val httpFactory = OkHttpDataSource.Factory(streamHttpClient)
+                .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
             val dataSource = CacheDataSource.Factory()
                 .setCache(cache)
-                .setUpstreamDataSourceFactory(DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true))
+                .setUpstreamDataSourceFactory(httpFactory)
                 .createDataSource()
 
             val dataSpec = androidx.media3.datasource.DataSpec(Uri.parse(streamUrl), 0, 1024 * 1024L) // Pre-buffer 1MB head

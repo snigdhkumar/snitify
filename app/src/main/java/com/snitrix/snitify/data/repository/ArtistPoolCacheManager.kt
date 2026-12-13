@@ -4,6 +4,7 @@ import android.content.Context
 import coil.imageLoader
 import coil.request.CachePolicy
 import coil.request.ImageRequest
+import coil.size.Scale
 import com.metrolist.innertube.YouTube
 import com.metrolist.innertube.models.ArtistItem
 import com.snitrix.snitify.ui.viewmodel.OnboardingArtist
@@ -12,7 +13,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import timber.log.Timber
@@ -50,11 +54,12 @@ class ArtistPoolCacheManager(private val context: Context) {
                 for (i in 0 until jsonArray.length()) {
                     val obj = jsonArray.optJSONObject(i) ?: continue
                     val name = obj.optString("name", "")
-                    if (name.isBlank()) continue
+                    val imageUrl = obj.optString("imageUrl", "")
+                    if (name.isBlank() || imageUrl.isBlank()) continue
                     list.add(
                         OnboardingArtist(
                             name = name,
-                            imageUrl = obj.optString("imageUrl", ""),
+                            imageUrl = imageUrl,
                             channelId = obj.optString("channelId", ""),
                             category = obj.optString("category", "")
                         )
@@ -91,18 +96,22 @@ class ArtistPoolCacheManager(private val context: Context) {
                     }
                 }
 
-                // Add newly discovered artists or update image if missing
+                // Add newly discovered artists with valid image URLs or update existing entries
                 for (artist in newArtists) {
+                    if (artist.imageUrl.isBlank()) continue
                     val key = artist.name.lowercase().trim()
                     if (seenNames.add(key)) {
                         merged.add(artist)
                     } else {
-                        // If previously had no image and new one does, update it
                         val existingIndex = merged.indexOfFirst { it.name.lowercase().trim() == key }
-                        if (existingIndex >= 0 && merged[existingIndex].imageUrl.isBlank() && artist.imageUrl.isNotBlank()) {
+                        if (existingIndex >= 0 && merged[existingIndex].imageUrl.isBlank()) {
                             merged[existingIndex] = merged[existingIndex].copy(
                                 imageUrl = artist.imageUrl,
-                                channelId = if (merged[existingIndex].channelId.isBlank()) artist.channelId else merged[existingIndex].channelId
+                                channelId = if (merged[existingIndex].channelId.isBlank() || merged[existingIndex].channelId.startsWith("seed_")) {
+                                    artist.channelId
+                                } else {
+                                    merged[existingIndex].channelId
+                                }
                             )
                         }
                     }
@@ -110,6 +119,7 @@ class ArtistPoolCacheManager(private val context: Context) {
 
                 val jsonArray = JSONArray()
                 for (artist in merged) {
+                    if (artist.imageUrl.isBlank()) continue
                     val obj = JSONObject().apply {
                         put("name", artist.name)
                         put("imageUrl", artist.imageUrl)
@@ -136,21 +146,24 @@ class ArtistPoolCacheManager(private val context: Context) {
     }
 
     /**
-     * Preloads artist image thumbnails into Coil's disk cache in the background.
+     * Preloads artist image thumbnails into Coil's disk/memory cache in the background.
      */
     fun preloadThumbnails(artists: List<OnboardingArtist>) {
         try {
             val imageLoader = context.imageLoader
-            artists.take(30).forEach { artist ->
-                if (artist.imageUrl.isNotBlank()) {
+            artists.asSequence()
+                .filter { it.imageUrl.isNotBlank() }
+                .take(24)
+                .forEach { artist ->
                     val req = ImageRequest.Builder(context)
                         .data(artist.imageUrl)
+                        .size(226)
+                        .scale(Scale.FILL)
                         .diskCachePolicy(CachePolicy.ENABLED)
                         .memoryCachePolicy(CachePolicy.ENABLED)
                         .build()
                     imageLoader.enqueue(req)
                 }
-            }
         } catch (e: Exception) {
             Timber.e(e, "Failed to preload artist thumbnails")
         }
@@ -158,8 +171,8 @@ class ArtistPoolCacheManager(private val context: Context) {
 
     /**
      * Unified artist fetcher used by both Onboarding and Home screen artist pickers.
-     * Checks existing disk cache first. For any language with fewer than 10 artists (or if [forceRefresh]),
-     * queries YouTube in parallel for "$lang Singers", tags each with category = lang,
+     * Checks existing disk cache first. For any language with fewer than 10 imaged artists (or if [forceRefresh]),
+     * queries YouTube in parallel for "$lang Singers" and resolves popular seeds if needed,
      * saves them to persistent disk cache, and preloads thumbnails.
      */
     suspend fun getOrFetchArtistsForLanguages(
@@ -170,63 +183,87 @@ class ArtistPoolCacheManager(private val context: Context) {
         val currentCache = loadCache()
         val targetLangs = languages.ifEmpty { listOf("Hindi", "English") }
 
-        // Find which languages are missing or sparse (< 10 artists)
+        // Find which languages are missing or sparse (< 10 imaged artists)
         val missingLangs = if (forceRefresh) {
             targetLangs
         } else {
             targetLangs.filter { lang ->
-                currentCache.count { it.category.equals(lang, ignoreCase = true) } < 10
+                currentCache.count { it.category.equals(lang, ignoreCase = true) && it.imageUrl.isNotBlank() } < 10
             }
         }
 
         if (missingLangs.isEmpty()) {
+            preloadThumbnails(currentCache)
             return@withContext currentCache
         }
 
-        val newlyDiscovered = mutableListOf<OnboardingArtist>()
+        val seedSemaphore = Semaphore(6)
         try {
             coroutineScope {
                 missingLangs.forEach { lang ->
                     launch {
                         val langList = mutableListOf<OnboardingArtist>()
+                        val seenNames = HashSet<String>()
                         try {
-                            val res = YouTube.search("$lang Singers", YouTube.SearchFilter.FILTER_ARTIST).getOrNull()
+                            val res = withTimeoutOrNull(8000) {
+                                YouTube.search("$lang Singers", YouTube.SearchFilter.FILTER_ARTIST).getOrNull()
+                            }
                             val items = res?.items?.filterIsInstance<ArtistItem>() ?: emptyList()
                             for (item in items) {
-                                langList.add(
-                                    OnboardingArtist(
-                                        name = item.title,
-                                        imageUrl = item.thumbnail ?: "",
-                                        channelId = item.id,
-                                        category = lang
+                                val thumb = item.thumbnail?.trim().orEmpty()
+                                if (thumb.isNotBlank() && seenNames.add(item.title.lowercase().trim())) {
+                                    langList.add(
+                                        OnboardingArtist(
+                                            name = item.title,
+                                            imageUrl = thumb,
+                                            channelId = item.id,
+                                            category = lang
+                                        )
                                     )
-                                )
+                                }
                             }
                         } catch (e: Exception) {
                             Timber.e(e, "Failed to query singers for language $lang")
                         }
 
-                        if (langList.size < 5) {
-                            val seeds = SEED_ARTISTS_BY_LANG[lang] ?: emptyList()
-                            for (seedName in seeds) {
-                                if (langList.none { it.name.equals(seedName, ignoreCase = true) }) {
-                                    langList.add(
-                                        OnboardingArtist(
-                                            name = seedName,
-                                            imageUrl = "",
-                                            channelId = "seed_${seedName.hashCode()}",
-                                            category = lang
-                                        )
-                                    )
+                        // Resolve popular seed artists with real images if query returned too few
+                        if (langList.size < 8) {
+                            val seeds = (SEED_ARTISTS_BY_LANG[lang] ?: emptyList())
+                                .filter { !seenNames.contains(it.lowercase().trim()) }
+                                .take(8 - langList.size)
+                            val resolvedSeeds = seeds.map { seedName ->
+                                async {
+                                    seedSemaphore.withPermit {
+                                        try {
+                                            val seedRes = withTimeoutOrNull(6000) {
+                                                YouTube.search(seedName, YouTube.SearchFilter.FILTER_ARTIST).getOrNull()
+                                            }
+                                            val match = seedRes?.items?.filterIsInstance<ArtistItem>()
+                                                ?.firstOrNull { !it.thumbnail.isNullOrBlank() }
+                                            match?.let { item ->
+                                                OnboardingArtist(
+                                                    name = item.title,
+                                                    imageUrl = item.thumbnail!!,
+                                                    channelId = item.id,
+                                                    category = lang
+                                                )
+                                            }
+                                        } catch (_: Exception) {
+                                            null
+                                        }
+                                    }
+                                }
+                            }.awaitAll().filterNotNull()
+
+                            for (seedArtist in resolvedSeeds) {
+                                if (seenNames.add(seedArtist.name.lowercase().trim())) {
+                                    langList.add(seedArtist)
                                 }
                             }
                         }
 
                         if (langList.isNotEmpty()) {
                             saveArtists(langList)
-                            synchronized(newlyDiscovered) {
-                                newlyDiscovered.addAll(langList)
-                            }
                             onLanguageBatchDiscovered?.invoke(langList)
                         }
                     }

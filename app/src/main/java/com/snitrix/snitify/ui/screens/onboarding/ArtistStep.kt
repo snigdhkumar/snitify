@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.snitrix.snitify.R
 import com.snitrix.snitify.ui.component.SearchErrorState
 import com.snitrix.snitify.ui.component.SearchStatusView
+import com.snitrix.snitify.ui.component.SpotifyArtistGridSkeleton
 import com.snitrix.snitify.ui.screens.onboarding.components.ArtistCard
 import com.snitrix.snitify.ui.screens.onboarding.components.StepHeader
 import com.snitrix.snitify.ui.viewmodel.OnboardingArtist
@@ -120,7 +121,7 @@ fun ArtistStep(
     ) {
         val selectedNames = selectedArtistsOrdered.map { it.name.lowercase().trim() }.toSet()
 
-        if (searchQuery.isNotBlank()) {
+        val list = if (searchQuery.isNotBlank()) {
             val remaining = searchResults.filter { it.name.lowercase().trim() !in selectedNames }
             selectedArtistsOrdered + remaining
         } else if (activeFilter == "For You" || activeFilter == "All") {
@@ -134,6 +135,7 @@ fun ArtistStep(
             }
             selectedArtistsOrdered + remaining
         }
+        list.distinctBy { it.name.lowercase().trim() }
     }
 
     Box(
@@ -295,7 +297,7 @@ fun ArtistStep(
                     .fillMaxWidth()
             ) {
                 if (displayArtists.isEmpty()) {
-                    if (isSearching || (isLoadingSuggestions && displayArtists.isEmpty())) {
+                    if (isSearching) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center
@@ -306,6 +308,10 @@ fun ArtistStep(
                                 modifier = Modifier.size(36.dp)
                             )
                         }
+                    } else if (isLoadingSuggestions) {
+                        SpotifyArtistGridSkeleton(
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
                     } else if (searchErrorState != SearchErrorState.NONE) {
                         SearchStatusView(
                             state = searchErrorState,
@@ -335,10 +341,7 @@ fun ArtistStep(
                     ) {
                         itemsIndexed(
                             items = displayArtists,
-                            key = { _, artist ->
-                                val channel = artist.channelId.ifBlank { "c" }
-                                "${channel}_${artist.name}"
-                            }
+                            key = { _, artist -> artist.name.lowercase().trim() }
                         ) { _, artist ->
                             ArtistCard(
                                 name = artist.name,

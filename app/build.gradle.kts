@@ -12,15 +12,29 @@ android {
         applicationId = "com.snitrix.snitify"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "8.0"
+        versionCode = 9
+        versionName = "9.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            val keystoreFile = listOf(
+                rootProject.file("../snitifykeystore"),
+                rootProject.file("snitifykeystore"),
+                file("snitifykeystore")
+            ).firstOrNull { it.exists() } ?: rootProject.file("../snitifykeystore")
+            storeFile = keystoreFile
+            storePassword = project.findProperty("SNITIFY_STORE_PASSWORD") as String? ?: "123456"
+            keyAlias = project.findProperty("SNITIFY_KEY_ALIAS") as String? ?: "key0"
+            keyPassword = project.findProperty("SNITIFY_KEY_PASSWORD") as String? ?: "654321"
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             optimization {
                 enable = true
             }

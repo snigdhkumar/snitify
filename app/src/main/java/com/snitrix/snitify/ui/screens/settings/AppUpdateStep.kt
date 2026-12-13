@@ -3,6 +3,8 @@ package com.snitrix.snitify.ui.screens.settings
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,10 +28,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,14 +51,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.snitrix.snitify.BuildConfig
 import com.snitrix.snitify.R
 import com.snitrix.snitify.ui.theme.LocalAppThemeColors
 import com.snitrix.snitify.ui.theme.TextPrimary
 import com.snitrix.snitify.ui.theme.TextSecondary
+import com.snitrix.snitify.utils.UpdateDownloadState
 import com.snitrix.snitify.utils.UpdateInfo
 import com.snitrix.snitify.utils.UpdateManager
 import kotlinx.coroutines.launch
+import java.io.File
 
 @Composable
 fun AppUpdateStep(
@@ -65,12 +76,60 @@ fun AppUpdateStep(
     val coroutineScope = rememberCoroutineScope()
 
     var isChecking by remember { mutableStateOf(false) }
+    var hasCheckedOnce by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    val downloadState by UpdateManager.downloadState.collectAsState()
+    var pendingInstallFile by remember { mutableStateOf<File?>(null) }
+    var hasInstallPermission by remember { mutableStateOf(UpdateManager.hasInstallPermission(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasInstallPermission = UpdateManager.hasInstallPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val installPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        hasInstallPermission = UpdateManager.hasInstallPermission(context)
+        val file = pendingInstallFile
+        pendingInstallFile = null
+        if (file != null && hasInstallPermission) {
+            if (!UpdateManager.installApk(context, file)) {
+                Toast.makeText(context, "Unable to launch package installer", Toast.LENGTH_SHORT).show()
+            }
+        } else if (file != null) {
+            Toast.makeText(context, "Allow 'Install unknown apps' to update Snitify", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    val triggerInstall: (File) -> Unit = { apkFile ->
+        if (UpdateManager.hasInstallPermission(context)) {
+            hasInstallPermission = true
+            if (!UpdateManager.installApk(context, apkFile)) {
+                Toast.makeText(context, "Unable to launch package installer", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            pendingInstallFile = apkFile
+            Toast.makeText(context, "Enable 'Allow from this source' to install update", Toast.LENGTH_SHORT).show()
+            installPermissionLauncher.launch(UpdateManager.createInstallPermissionIntent(context))
+        }
+    }
 
     LaunchedEffect(Unit) {
         isChecking = true
-        updateInfo = UpdateManager.checkForUpdates()
+        val info = UpdateManager.checkForUpdates()
+        updateInfo = info
+        if (info != null) {
+            UpdateManager.syncReadyStateIfCached(context, info)
+        }
         isChecking = false
+        hasCheckedOnce = true
     }
 
     Column(
@@ -160,9 +219,14 @@ fun AppUpdateStep(
                             onClick = {
                                 coroutineScope.launch {
                                     isChecking = true
-                                    updateInfo = UpdateManager.checkForUpdates()
+                                    val info = UpdateManager.checkForUpdates()
+                                    updateInfo = info
+                                    if (info != null) {
+                                        UpdateManager.syncReadyStateIfCached(context, info)
+                                    }
                                     isChecking = false
-                                    if (updateInfo == null) {
+                                    hasCheckedOnce = true
+                                    if (info == null) {
                                         Toast.makeText(context, "You are using the latest version!", Toast.LENGTH_SHORT).show()
                                     }
                                 }
@@ -189,11 +253,27 @@ fun AppUpdateStep(
                             }
                         }
                     }
+
+                    if (hasCheckedOnce && !isChecking && updateInfo == null) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "You're up to date.",
+                            fontSize = 13.sp,
+                            color = appColors.primaryAccent,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
 
-            // Card 2: New Update Action Controller
+            // Card 2: New Update Action Controller (1-Tap Download & Install)
             updateInfo?.let { info ->
+                val state = downloadState
+                val isDownloading = state is UpdateDownloadState.Downloading && state.versionCode == info.versionCode
+                val isReady = (state is UpdateDownloadState.ReadyToInstall && state.versionCode == info.versionCode) ||
+                    UpdateManager.isApkAlreadyDownloaded(context, info.versionCode)
+                val errorState = (state as? UpdateDownloadState.Error)?.takeIf { it.versionCode == info.versionCode }
+
                 item {
                     Column(
                         modifier = Modifier
@@ -223,69 +303,206 @@ fun AppUpdateStep(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         Text(
-                            text = "Size: ${info.apkSize}",
+                            text = if (isReady) {
+                                "Update downloaded and ready (${info.apkSize})"
+                            } else {
+                                "Size: ${info.apkSize}"
+                            },
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = TextPrimary
                         )
 
+                        if (isDownloading) {
+                            val dl = state as UpdateDownloadState.Downloading
+                            Spacer(modifier = Modifier.height(12.dp))
+                            if (dl.totalBytes > 0) {
+                                LinearProgressIndicator(
+                                    progress = { dl.progress },
+                                    color = appColors.primaryAccent,
+                                    trackColor = Color(0xFF262626),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Downloading... ${(dl.progress * 100).toInt()}% (${UpdateManager.formatBytes(dl.downloadedBytes)} / ${UpdateManager.formatBytes(dl.totalBytes)})",
+                                    fontSize = 12.sp,
+                                    color = TextSecondary
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    color = appColors.primaryAccent,
+                                    trackColor = Color(0xFF262626),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Downloading... ${UpdateManager.formatBytes(dl.downloadedBytes)}",
+                                    fontSize = 12.sp,
+                                    color = TextSecondary
+                                )
+                            }
+                        } else if (errorState != null) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = errorState.message,
+                                fontSize = 12.sp,
+                                color = Color(0xFFFF6B6B)
+                            )
+                        }
+
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        Button(
+                        if (!hasInstallPermission && !isDownloading) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF1F1A10))
+                                    .border(1.dp, Color(0xFF5A4518), RoundedCornerShape(12.dp))
+                                    .padding(12.dp)
+                            ) {
+                                Text(
+                                    text = "Allow install from unknown sources to auto-update Snitify.",
+                                    fontSize = 12.sp,
+                                    color = Color(0xFFFFD580),
+                                    lineHeight = 16.sp
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        val readyFile = (state as? UpdateDownloadState.ReadyToInstall)
+                                            ?.takeIf { it.versionCode == info.versionCode }
+                                            ?.apkFile
+                                            ?: UpdateManager.getDownloadedApkFile(context, info.versionCode)
+                                                .takeIf { UpdateManager.isApkAlreadyDownloaded(context, info.versionCode) }
+                                        pendingInstallFile = readyFile
+                                        installPermissionLauncher.launch(UpdateManager.createInstallPermissionIntent(context))
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFFD580))
+                                ) {
+                                    Text(
+                                        text = "Allow Install Permission",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
+
+                        if (isDownloading) {
+                            OutlinedButton(
+                                onClick = { UpdateManager.cancelDownload() },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary)
+                            ) {
+                                Text(text = "Cancel Download", fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    val readyFile = (state as? UpdateDownloadState.ReadyToInstall)
+                                        ?.takeIf { it.versionCode == info.versionCode }
+                                        ?.apkFile
+                                        ?: UpdateManager.getDownloadedApkFile(context, info.versionCode)
+                                            .takeIf { UpdateManager.isApkAlreadyDownloaded(context, info.versionCode) }
+
+                                    if (readyFile != null) {
+                                        triggerInstall(readyFile)
+                                    } else {
+                                        coroutineScope.launch {
+                                            val downloaded = UpdateManager.downloadUpdate(context, info)
+                                            if (downloaded != null) {
+                                                triggerInstall(downloaded)
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = appColors.primaryAccent,
+                                    contentColor = Color.Black
+                                )
+                            ) {
+                                Text(
+                                    text = when {
+                                        isReady -> "Install Update (v${info.versionName})"
+                                        errorState != null -> "Retry Download (${info.apkSize})"
+                                        else -> "Download & Install (${info.apkSize})"
+                                    },
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+                        TextButton(
                             onClick = {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl))
-                                context.startActivity(intent)
+                                try {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl)))
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, "Unable to open browser", Toast.LENGTH_SHORT).show()
+                                }
                             },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = appColors.primaryAccent,
-                                contentColor = Color.Black
-                            )
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
                         ) {
                             Text(
-                                text = "Download Update (${info.apkSize})",
-                                fontWeight = FontWeight.Bold
+                                text = "Open Download Link in Browser",
+                                color = TextSecondary,
+                                fontSize = 12.sp
                             )
                         }
                     }
                 }
 
                 // Card 3: Release Notes
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFF141414))
-                            .border(1.dp, Color(0xFF262626), RoundedCornerShape(16.dp))
-                            .padding(20.dp)
-                    ) {
-                        Text(
-                            text = "WHAT'S NEW IN v${info.versionName}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextSecondary,
-                            letterSpacing = 1.sp
-                        )
+                if (info.releaseNotes.isNotEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xFF141414))
+                                .border(1.dp, Color(0xFF262626), RoundedCornerShape(16.dp))
+                                .padding(20.dp)
+                        ) {
+                            Text(
+                                text = "WHAT'S NEW IN v${info.versionName}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextSecondary,
+                                letterSpacing = 1.sp
+                            )
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
 
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            info.releaseNotes.forEach { note ->
-                                Row(verticalAlignment = Alignment.Top) {
-                                    Text(
-                                        text = "• ",
-                                        color = appColors.primaryAccent,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = note,
-                                        color = TextPrimary,
-                                        fontSize = 14.sp,
-                                        lineHeight = 18.sp
-                                    )
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                info.releaseNotes.forEach { note ->
+                                    Row(verticalAlignment = Alignment.Top) {
+                                        Text(
+                                            text = "• ",
+                                            color = appColors.primaryAccent,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = note,
+                                            color = TextPrimary,
+                                            fontSize = 14.sp,
+                                            lineHeight = 18.sp
+                                        )
+                                    }
                                 }
                             }
                         }

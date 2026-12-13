@@ -8,16 +8,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
+import coil.request.ImageRequest
+import coil.size.Scale
 import com.snitrix.snitify.R
 
 /**
@@ -32,13 +36,25 @@ fun SpotifyAsyncImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     shape: Shape = RoundedCornerShape(8.dp),
-    fallbackIconRes: Int? = null,
+    fallbackIconRes: Int? = R.drawable.encore_icon_track_24,
     errorContent: (@Composable BoxScope.() -> Unit)? = null
 ) {
+    val context = LocalContext.current
     val isUnresolved = when (model) {
         null -> true
         is String -> model.isBlank() || model == "null" || model == "defaultthumbnail"
         else -> false
+    }
+    val imageRequest = remember(model, context) {
+        if (isUnresolved || model is ImageRequest) {
+            model
+        } else {
+            ImageRequest.Builder(context)
+                .data(model)
+                .scale(Scale.FILL)
+                .crossfade(150)
+                .build()
+        }
     }
 
     Box(
@@ -55,7 +71,7 @@ fun SpotifyAsyncImage(
             )
         } else {
             SubcomposeAsyncImage(
-                model = model,
+                model = imageRequest,
                 contentDescription = contentDescription,
                 contentScale = contentScale,
                 loading = {

@@ -138,18 +138,22 @@ fun HomeScreen(
     val selectedLanguagesSet by onboardingDataStore.selectedLanguages.collectAsState(initial = null)
 
     val userSelectedArtists = remember(selectedArtistsSet) {
-        selectedArtistsSet?.toList() ?: listOf("Arijit Singh", "Taylor Swift", "KK", "Shreya Ghoshal")
+        selectedArtistsSet?.toList() ?: emptyList()
     }
 
     val userSelectedLanguages = remember(selectedLanguagesSet) {
-        selectedLanguagesSet?.toList() ?: listOf("Hindi", "English")
+        selectedLanguagesSet?.toList() ?: emptyList()
     }
 
     val artistImagesMap by onboardingDataStore.artistImagesMap.collectAsState(initial = emptyMap())
     val languageImagesMap by onboardingDataStore.languageImagesMap.collectAsState(initial = emptyMap())
 
-    LaunchedEffect(userSelectedArtists, userSelectedLanguages) {
-        viewModel.loadHomeRecommendations(userSelectedArtists, userSelectedLanguages)
+    LaunchedEffect(selectedArtistsSet, selectedLanguagesSet) {
+        val artists = selectedArtistsSet ?: return@LaunchedEffect
+        val languages = selectedLanguagesSet ?: return@LaunchedEffect
+        viewModel.syncFeedWithSelectedArtists(artists)
+        viewModel.syncFeedWithSelectedLanguages(languages)
+        viewModel.loadHomeRecommendations(artists.toList(), languages.toList())
     }
 
     val artistPoolCacheManager = remember(context) { com.snitrix.snitify.data.repository.ArtistPoolCacheManager(context) }
@@ -906,10 +910,10 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .clickable {
                             val artist = targetArtist
-                            val updated = userSelectedArtists.filterNot { it.equals(artist, ignoreCase = true) }.toSet()
                             coroutineScope.launch {
-                                onboardingDataStore.updateArtists(updated)
+                                onboardingDataStore.removeArtist(artist)
                             }
+                            viewModel.removeArtistFromFeed(artist)
                             android.widget.Toast.makeText(context, "Removed $artist", android.widget.Toast.LENGTH_SHORT).show()
                             artistForOptions = null
                         }
@@ -1015,10 +1019,10 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .clickable {
                             val lang = targetLang
-                            val updated = userSelectedLanguages.filterNot { it.equals(lang, ignoreCase = true) }.toSet()
                             coroutineScope.launch {
-                                onboardingDataStore.updateLanguages(updated)
+                                onboardingDataStore.removeLanguage(lang)
                             }
+                            viewModel.removeLanguageFromFeed(lang)
                             android.widget.Toast.makeText(context, "Removed $lang", android.widget.Toast.LENGTH_SHORT).show()
                             languageForOptions = null
                         }

@@ -63,6 +63,60 @@ class MusicRepository {
         }
     }
 
+    private val CALL_RECORDING_PATH_KEYWORDS = listOf(
+        "call_rec", "callrecord", "call-record", "call_recording", "call recording",
+        "call-recording", "call-recordings", "callrecordings", "call records", "call_records",
+        "phonerecord", "phone_record", "phone-record", "phonerecording", "phone_recording",
+        "voicecall", "voice_call", "voice-call",
+        "recordings/call", "recording/call", "records/call", "record/call",
+        "sound_recorder/call", "soundrecorder/call", "voice_recorder/call", "voicerecorder/call",
+        "miui/sound_recorder", "cubecallrecorder", "cube call recorder",
+        "autocallrecorder", "auto call recorder", "automatic call recorder",
+        "truecaller", "callapp", "acrcalls", "boldbeast"
+    )
+
+    private val CALL_RECORDING_ALBUMS = setOf(
+        "call", "calls", "call recording", "call recordings", "call record", "call records",
+        "phone record", "phonerecord", "phone records", "sound recorder", "voice recorder",
+        "voice call", "call_rec"
+    )
+
+    fun isCallRecordingOrNonMusic(
+        path: String,
+        title: String,
+        artist: String,
+        album: String,
+        durationSec: Int
+    ): Boolean {
+        if (durationSec in 1..9) return true
+        if (path.contains("/.") || path.startsWith(".")) return true
+
+        val lowerPath = path.lowercase()
+        val lowerTitle = title.lowercase()
+        val lowerAlbum = album.lowercase().trim()
+        val lowerArtist = artist.lowercase().trim()
+
+        if (CALL_RECORDING_PATH_KEYWORDS.any { lowerPath.contains(it) }) return true
+
+        if (lowerTitle.startsWith("call@") ||
+            lowerTitle.startsWith("call_") ||
+            lowerTitle.startsWith("call-") ||
+            lowerTitle.startsWith("call ") ||
+            lowerTitle.contains("call_record") ||
+            lowerTitle.contains("call-record")
+        ) {
+            return true
+        }
+
+        if (CALL_RECORDING_ALBUMS.contains(lowerAlbum)) return true
+
+        if (lowerArtist == "call recording" || lowerArtist == "voice call" || lowerArtist == "phone record") {
+            return true
+        }
+
+        return false
+    }
+
     fun getDeviceMediaSongs(context: Context): List<Song> = try {
         val songs = mutableListOf<Song>()
         val uri = android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
@@ -77,7 +131,14 @@ class MusicRepository {
             android.provider.MediaStore.Audio.Media.DATA,
             android.provider.MediaStore.Audio.Media.DATE_ADDED
         )
-        val selection = "${android.provider.MediaStore.Audio.Media.IS_MUSIC} != 0"
+        val selectionBuilder = StringBuilder("${android.provider.MediaStore.Audio.Media.IS_MUSIC} != 0")
+        selectionBuilder.append(" AND (${android.provider.MediaStore.Audio.Media.IS_RINGTONE} == 0 OR ${android.provider.MediaStore.Audio.Media.IS_RINGTONE} IS NULL)")
+        selectionBuilder.append(" AND (${android.provider.MediaStore.Audio.Media.IS_NOTIFICATION} == 0 OR ${android.provider.MediaStore.Audio.Media.IS_NOTIFICATION} IS NULL)")
+        selectionBuilder.append(" AND (${android.provider.MediaStore.Audio.Media.IS_ALARM} == 0 OR ${android.provider.MediaStore.Audio.Media.IS_ALARM} IS NULL)")
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            selectionBuilder.append(" AND (${android.provider.MediaStore.Audio.Media.IS_RECORDING} == 0 OR ${android.provider.MediaStore.Audio.Media.IS_RECORDING} IS NULL)")
+        }
+        val selection = selectionBuilder.toString()
         val cursor = context.contentResolver.query(uri, projection, selection, null, "${android.provider.MediaStore.Audio.Media.DATE_ADDED} DESC")
 
         cursor?.use { c ->
@@ -105,6 +166,17 @@ class MusicRepository {
                 val albumId = if (albumIdCol >= 0) c.getLong(albumIdCol) else -1L
                 val dateAdded = if (dateCol >= 0) c.getLong(dateCol) else 0L
 
+                val file = try { java.io.File(dataPath) } catch (e: Exception) { null }
+                val actualFileName = if (file != null && file.nameWithoutExtension.isNotBlank()) {
+                    file.nameWithoutExtension
+                } else {
+                    title
+                }
+
+                if (isCallRecordingOrNonMusic(dataPath, actualFileName, artist, album, duration)) {
+                    continue
+                }
+
                 val contentUri = android.content.ContentUris.withAppendedId(
                     android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id
                 ).toString()
@@ -114,14 +186,7 @@ class MusicRepository {
                         android.net.Uri.parse("content://media/external/audio/albumart"), albumId
                     ).toString()
                 } else {
-                    "defaultthumbnail"
-                }
-
-                val file = try { java.io.File(dataPath) } catch (e: Exception) { null }
-                val actualFileName = if (file != null && file.nameWithoutExtension.isNotBlank()) {
-                    file.nameWithoutExtension
-                } else {
-                    rawTitle
+                    ""
                 }
 
                 val folderName = file?.parentFile?.name ?: "Storage"
@@ -132,8 +197,9 @@ class MusicRepository {
                         title = actualFileName,
                         artist = "$artist - $folderName",
                         album = album,
-                        duration = if (dateAdded > 0) dateAdded.toInt() else duration,
-                        coverUrl = albumArtUri
+                        duration = duration,
+                        coverUrl = albumArtUri,
+                        dateAdded = dateAdded
                     )
                 )
             }

@@ -185,8 +185,8 @@ fun PlaylistDetailsScreen(
 
     val filteredSongs = remember(songs, sortOption) {
         when (sortOption) {
-            "adding_time_new_old" -> songs
-            "adding_time_old_new" -> songs.reversed()
+            "adding_time_new_old" -> songs.reversed()
+            "adding_time_old_new" -> songs
             "title_az" -> {
                 songs.sortedWith { s1, s2 ->
                     val t1 = s1.title.dropWhile { !it.isLetter() }

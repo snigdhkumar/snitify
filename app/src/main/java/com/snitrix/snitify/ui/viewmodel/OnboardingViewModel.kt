@@ -198,6 +198,21 @@ class OnboardingViewModel(context: Context) : ViewModel() {
 
         // Setup debounced artist search flow (350ms)
         setupArtistSearchDebounce()
+
+        // Pre-warm default artist pool & thumbnails during early onboarding steps
+        viewModelScope.launch(Dispatchers.IO) {
+            val completed = runCatching {
+                var done = false
+                dataStore.isOnboardingCompleted.collect { value ->
+                    done = value
+                    throw CancellationException("Initial onboarding check complete")
+                }
+                done
+            }.getOrDefault(false)
+            if (!completed) {
+                artistPoolCacheManager.getOrFetchArtistsForLanguages(listOf("Hindi", "English"))
+            }
+        }
     }
 
     @OptIn(FlowPreview::class)
@@ -268,15 +283,24 @@ class OnboardingViewModel(context: Context) : ViewModel() {
     fun toggleLanguage(language: String) {
         val current = _selectedLanguages.value.toMutableSet()
         val currentOrdered = _selectedLanguagesOrdered.value.toMutableList()
-        if (current.contains(language)) {
+        val added = if (current.contains(language)) {
             current.remove(language)
             currentOrdered.remove(language)
+            false
         } else {
             current.add(language)
             currentOrdered.add(language)
+            true
         }
         _selectedLanguages.value = current
         _selectedLanguagesOrdered.value = currentOrdered
+
+        // Prefetch artists & thumbnails as soon as the user selects a language
+        if (added) {
+            viewModelScope.launch(Dispatchers.IO) {
+                artistPoolCacheManager.getOrFetchArtistsForLanguages(listOf(language))
+            }
+        }
     }
 
     fun toggleArtist(artist: OnboardingArtist) {
@@ -294,7 +318,14 @@ class OnboardingViewModel(context: Context) : ViewModel() {
             currentOrdered.removeAll { it.name.equals(name, ignoreCase = true) }
         } else {
             currentNames.add(name)
-            val img = if (imageUrl.isNotBlank()) imageUrl else currentMap[name] ?: ""
+            val poolImg = synchronized(cachedArtistPool) {
+                cachedArtistPool.firstOrNull { it.name.equals(name, ignoreCase = true) && it.imageUrl.isNotBlank() }?.imageUrl
+            }
+            val img = when {
+                imageUrl.isNotBlank() -> imageUrl
+                !poolImg.isNullOrBlank() -> poolImg
+                else -> currentMap[name] ?: ""
+            }
             if (img.isNotBlank()) {
                 currentMap[name] = img
             }
@@ -409,9 +440,10 @@ class OnboardingViewModel(context: Context) : ViewModel() {
 
     fun loadInitialArtistSuggestions() {
         val userLangs = _selectedLanguages.value.ifEmpty { setOf("Hindi", "English") }.toList()
+        val fetchLangs = (userLangs + listOf("English", "Hindi")).distinct()
 
-        // 1. Instant disk cache load for 0 ms UI
-        val diskCache = artistPoolCacheManager.loadCache()
+        // 1. Instant disk cache load (only imaged artists so grid never stalls on blank shimmers)
+        val diskCache = artistPoolCacheManager.loadCache().filter { it.imageUrl.isNotBlank() }
         if (diskCache.isNotEmpty()) {
             synchronized(cachedArtistPool) {
                 cachedArtistPool.clear()
@@ -419,27 +451,11 @@ class OnboardingViewModel(context: Context) : ViewModel() {
             }
             _activeLanguageFilter.value = "All"
             applyCurrentLanguageFilter()
-        } else {
-            // Seed immediately from predefined lists so UI is never blocked waiting
-            val immediateSeeds = mutableListOf<OnboardingArtist>()
-            for (lang in userLangs) {
-                val seeds = SEED_ARTISTS_BY_LANG[lang] ?: emptyList()
-                for (name in seeds) {
-                    immediateSeeds.add(
-                        OnboardingArtist(name = name, imageUrl = "", channelId = "seed_${name.hashCode()}", category = lang)
-                    )
-                }
-            }
-            if (immediateSeeds.isNotEmpty()) {
-                synchronized(cachedArtistPool) {
-                    cachedArtistPool.addAll(immediateSeeds)
-                }
-                applyCurrentLanguageFilter()
-            }
+            artistPoolCacheManager.preloadThumbnails(diskCache)
         }
 
-        // 2. Check if any selected language is sparse (< 8 artists in cache)
-        val isSparse = userLangs.any { lang ->
+        // 2. Fetch any missing or sparse languages (< 8 imaged artists in cache)
+        val isSparse = fetchLangs.any { lang ->
             diskCache.count { it.category.equals(lang, ignoreCase = true) } < 8
         }
 
@@ -450,31 +466,63 @@ class OnboardingViewModel(context: Context) : ViewModel() {
                         _isLoadingSuggestions.value = true
                     }
                 }
-                artistPoolCacheManager.getOrFetchArtistsForLanguages(userLangs) { batch ->
-                    synchronized(cachedArtistPool) {
-                        for (item in batch) {
-                            val existingIdx = cachedArtistPool.indexOfFirst { it.name.equals(item.name, ignoreCase = true) }
-                            if (existingIdx >= 0) {
-                                if (cachedArtistPool[existingIdx].imageUrl.isBlank() && item.imageUrl.isNotBlank()) {
-                                    cachedArtistPool[existingIdx] = item
+                val updatedCache = artistPoolCacheManager.getOrFetchArtistsForLanguages(fetchLangs) { batch ->
+                    val imagedBatch = batch.filter { it.imageUrl.isNotBlank() }
+                    if (imagedBatch.isNotEmpty()) {
+                        synchronized(cachedArtistPool) {
+                            for (item in imagedBatch) {
+                                val existingIdx = cachedArtistPool.indexOfFirst { it.name.equals(item.name, ignoreCase = true) }
+                                if (existingIdx >= 0) {
+                                    if (cachedArtistPool[existingIdx].imageUrl.isBlank()) {
+                                        cachedArtistPool[existingIdx] = item
+                                    }
+                                } else {
+                                    cachedArtistPool.add(item)
                                 }
-                            } else {
-                                cachedArtistPool.add(item)
                             }
                         }
+                        withContext(Dispatchers.Main) {
+                            updateSelectedArtistImagesFromBatch(imagedBatch)
+                            applyCurrentLanguageFilter()
+                            _isLoadingSuggestions.value = false
+                        }
                     }
-                    withContext(Dispatchers.Main) {
-                        applyCurrentLanguageFilter()
-                        _isLoadingSuggestions.value = false
+                }
+                val finalImaged = updatedCache.filter { it.imageUrl.isNotBlank() }
+                if (finalImaged.isNotEmpty()) {
+                    synchronized(cachedArtistPool) {
+                        cachedArtistPool.clear()
+                        cachedArtistPool.addAll(finalImaged)
                     }
                 }
                 withContext(Dispatchers.Main) {
+                    updateSelectedArtistImagesFromBatch(finalImaged)
                     applyCurrentLanguageFilter()
                     _isLoadingSuggestions.value = false
                 }
             }
         } else {
             _isLoadingSuggestions.value = false
+        }
+    }
+
+    private fun updateSelectedArtistImagesFromBatch(batch: List<OnboardingArtist>) {
+        if (batch.isEmpty() || _selectedArtists.value.isEmpty()) return
+        val currentMap = _selectedArtistMap.value.toMutableMap()
+        var mapChanged = false
+        val updatedOrdered = _selectedArtistsOrdered.value.map { selected ->
+            if (selected.imageUrl.isBlank()) {
+                val match = batch.firstOrNull { it.name.equals(selected.name, ignoreCase = true) && it.imageUrl.isNotBlank() }
+                if (match != null) {
+                    currentMap[selected.name] = match.imageUrl
+                    mapChanged = true
+                    selected.copy(imageUrl = match.imageUrl, channelId = match.channelId)
+                } else selected
+            } else selected
+        }
+        if (mapChanged) {
+            _selectedArtistMap.value = currentMap
+            _selectedArtistsOrdered.value = updatedOrdered
         }
     }
 
@@ -545,7 +593,16 @@ class OnboardingViewModel(context: Context) : ViewModel() {
         viewModelScope.launch {
             dataStore.savePreferences(_selectedLanguages.value, _selectedArtists.value)
             // Persist the image URLs for all chosen artists so the Home screen renders them
-            val artistMap = _selectedArtistMap.value
+            val artistMap = _selectedArtistMap.value.toMutableMap()
+            val cached = artistPoolCacheManager.loadCache()
+            for (artistName in _selectedArtists.value) {
+                if (artistMap[artistName].isNullOrBlank()) {
+                    val match = cached.firstOrNull { it.name.equals(artistName, ignoreCase = true) && it.imageUrl.isNotBlank() }
+                    if (match != null) {
+                        artistMap[artistName] = match.imageUrl
+                    }
+                }
+            }
             for ((name, imgUrl) in artistMap) {
                 if (imgUrl.isNotBlank()) {
                     dataStore.saveArtistImagePath(name, imgUrl)

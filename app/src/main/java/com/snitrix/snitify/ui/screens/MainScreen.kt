@@ -131,10 +131,10 @@ fun MainScreen(
     val selectedArtistsSet by onboardingDataStore.selectedArtists.collectAsState(initial = null)
     val selectedLanguagesSet by onboardingDataStore.selectedLanguages.collectAsState(initial = null)
     val userSelectedArtists = remember(selectedArtistsSet) {
-        selectedArtistsSet?.toList() ?: listOf("Arijit Singh", "Taylor Swift", "KK", "Shreya Ghoshal")
+        selectedArtistsSet?.toList() ?: emptyList()
     }
     val userSelectedLanguages = remember(selectedLanguagesSet) {
-        selectedLanguagesSet?.toList() ?: listOf("Hindi", "English")
+        selectedLanguagesSet?.toList() ?: emptyList()
     }
     val artistImagesMap by onboardingDataStore.artistImagesMap.collectAsState(initial = emptyMap())
 
@@ -166,11 +166,14 @@ fun MainScreen(
     val downloadBannerSong by viewModel.downloadBannerEvent.collectAsState()
     var availableUpdateInfo by remember { mutableStateOf<com.snitrix.snitify.utils.UpdateInfo?>(null) }
 
-    // Background OTA Version Update Checker
+    // Background OTA Version Update Checker (silently downloads APK before prompting)
     LaunchedEffect(Unit) {
         val info = com.snitrix.snitify.utils.UpdateManager.checkForUpdates()
         if (info != null && com.snitrix.snitify.utils.UpdateManager.shouldShowUpdateDialog(context, info)) {
-            availableUpdateInfo = info
+            val apkFile = com.snitrix.snitify.utils.UpdateManager.downloadUpdate(context, info)
+            if (apkFile != null && com.snitrix.snitify.utils.UpdateManager.shouldShowUpdateDialog(context, info)) {
+                availableUpdateInfo = info
+            }
         }
     }
 
@@ -766,9 +769,12 @@ fun MainScreen(
                     coroutineScope.launch {
                         onboardingDataStore.updateArtists(updatedArtists)
                         newImageMap.forEach { (artistName, imgUrl) ->
-                            onboardingDataStore.saveArtistImagePath(artistName, imgUrl)
+                            if (updatedArtists.any { it.equals(artistName, ignoreCase = true) }) {
+                                onboardingDataStore.saveArtistImagePath(artistName, imgUrl)
+                            }
                         }
                         showArtistSelectionScreen = false
+                        viewModel.syncFeedWithSelectedArtists(updatedArtists)
                         viewModel.loadHomeRecommendations(updatedArtists.toList(), userSelectedLanguages, force = true)
                     }
                 },
@@ -789,6 +795,7 @@ fun MainScreen(
                     coroutineScope.launch {
                         onboardingDataStore.updateLanguages(updatedLanguages)
                         showLanguageSelectionScreen = false
+                        viewModel.syncFeedWithSelectedLanguages(updatedLanguages)
                         viewModel.loadHomeRecommendations(userSelectedArtists, updatedLanguages.toList(), force = true)
                     }
                 },
@@ -812,7 +819,7 @@ fun MainScreen(
             com.snitrix.snitify.ui.component.UpdateDialog(
                 updateInfo = updateInfo,
                 onDismissLater = {
-                    com.snitrix.snitify.utils.UpdateManager.saveLaterDismissalTimestamp(context)
+                    com.snitrix.snitify.utils.UpdateManager.saveLaterDismissalTimestamp(context, updateInfo.versionCode)
                     availableUpdateInfo = null
                 }
             )

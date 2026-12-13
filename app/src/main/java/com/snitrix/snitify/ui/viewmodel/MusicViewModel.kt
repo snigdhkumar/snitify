@@ -150,10 +150,103 @@ class MusicViewModel(
         }
     }
 
+    fun syncFeedWithSelectedArtists(selectedArtists: Set<String>) {
+        val normalizedSelected = selectedArtists.map { it.lowercase().trim() }.toSet()
+        val currentShelves = _homeShelves.value
+        val filteredShelves = currentShelves.filterNot { shelf ->
+            shelf.title.startsWith("Best of ", ignoreCase = true) &&
+                shelf.title.substring(8).lowercase().trim() !in normalizedSelected
+        }
+        if (filteredShelves.size != currentShelves.size) {
+            _homeShelves.value = filteredShelves
+            val remainingSongs = filteredShelves.flatMap { it.songs }.distinctBy { it.id }
+            val updatedShortcuts = remainingSongs.take(6)
+            _fallbackShortcuts.value = updatedShortcuts
+            _recommendedSongs.value = remainingSongs
+            val cached = homeFeedCacheManager.loadCache()
+            homeFeedCacheManager.saveCache(
+                shelves = filteredShelves,
+                fallbackShortcuts = updatedShortcuts,
+                artists = selectedArtists.toList(),
+                languages = cached?.languages ?: emptyList()
+            )
+        }
+    }
+
+    fun removeArtistFromFeed(artistName: String) {
+        val targetTitle = "Best of $artistName"
+        val currentShelves = _homeShelves.value
+        val filteredShelves = currentShelves.filterNot { shelf ->
+            shelf.title.equals(targetTitle, ignoreCase = true) ||
+                (shelf.title.startsWith("Best of ", ignoreCase = true) &&
+                    shelf.title.substring(8).equals(artistName, ignoreCase = true))
+        }
+        _homeShelves.value = filteredShelves
+        val remainingSongs = filteredShelves.flatMap { it.songs }.distinctBy { it.id }
+        val updatedShortcuts = remainingSongs.take(6)
+        _fallbackShortcuts.value = updatedShortcuts
+        _recommendedSongs.value = remainingSongs
+        val cached = homeFeedCacheManager.loadCache()
+        val remainingArtists = (cached?.artists ?: emptyList()).filterNot { it.equals(artistName, ignoreCase = true) }
+        homeFeedCacheManager.saveCache(
+            shelves = filteredShelves,
+            fallbackShortcuts = updatedShortcuts,
+            artists = remainingArtists,
+            languages = cached?.languages ?: emptyList()
+        )
+    }
+
+    fun syncFeedWithSelectedLanguages(selectedLanguages: Set<String>) {
+        val normalizedSelected = selectedLanguages.map { it.lowercase().trim() }.toSet()
+        val currentShelves = _homeShelves.value
+        val filteredShelves = currentShelves.filterNot { shelf ->
+            shelf.title.endsWith(" Hits", ignoreCase = true) &&
+                shelf.title.dropLast(5).lowercase().trim() !in normalizedSelected
+        }
+        if (filteredShelves.size != currentShelves.size) {
+            _homeShelves.value = filteredShelves
+            val remainingSongs = filteredShelves.flatMap { it.songs }.distinctBy { it.id }
+            val updatedShortcuts = remainingSongs.take(6)
+            _fallbackShortcuts.value = updatedShortcuts
+            _recommendedSongs.value = remainingSongs
+            val cached = homeFeedCacheManager.loadCache()
+            homeFeedCacheManager.saveCache(
+                shelves = filteredShelves,
+                fallbackShortcuts = updatedShortcuts,
+                artists = cached?.artists ?: emptyList(),
+                languages = selectedLanguages.toList()
+            )
+        }
+    }
+
+    fun removeLanguageFromFeed(languageName: String) {
+        val targetTitle = "$languageName Hits"
+        val currentShelves = _homeShelves.value
+        val filteredShelves = currentShelves.filterNot { shelf ->
+            shelf.title.equals(targetTitle, ignoreCase = true)
+        }
+        _homeShelves.value = filteredShelves
+        val remainingSongs = filteredShelves.flatMap { it.songs }.distinctBy { it.id }
+        val updatedShortcuts = remainingSongs.take(6)
+        _fallbackShortcuts.value = updatedShortcuts
+        _recommendedSongs.value = remainingSongs
+        val cached = homeFeedCacheManager.loadCache()
+        val remainingLangs = (cached?.languages ?: emptyList()).filterNot { it.equals(languageName, ignoreCase = true) }
+        homeFeedCacheManager.saveCache(
+            shelves = filteredShelves,
+            fallbackShortcuts = updatedShortcuts,
+            artists = cached?.artists ?: emptyList(),
+            languages = remainingLangs
+        )
+    }
+
     fun loadHomeRecommendations(selectedArtists: List<String>, selectedLanguages: List<String>, force: Boolean = false) {
-        // Daily check: if not forced and the cache is from today, skip network queries completely!
-        if (!force && homeFeedCacheManager.isCacheFromToday() && _homeShelves.value.isNotEmpty()) {
-            Timber.d("Home recommendations cache is fresh from today, skipping network query.")
+        val effectiveArtists = selectedArtists.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val effectiveLanguages = selectedLanguages.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+        // Skip network query only if cache is from today AND matches current artist/language selections
+        if (!force && homeFeedCacheManager.isCacheValidFor(effectiveArtists, effectiveLanguages) && _homeShelves.value.isNotEmpty()) {
+            Timber.d("Home recommendations cache is fresh for current selections, skipping network query.")
             _isHomeLoading.value = false
             _isRefreshingHome.value = false
             return
@@ -161,20 +254,6 @@ class MusicViewModel(
 
         homeLoadJob?.cancel()
         homeLoadJob = viewModelScope.launch(Dispatchers.IO) {
-            // Resolve effective artists and languages with fallback to dataStore and default seeds
-            val effectiveArtists: List<String> = if (selectedArtists.isNotEmpty()) {
-                selectedArtists
-            } else {
-                val fromStore = runCatching { onboardingDataStore.selectedArtists.first() }.getOrDefault(emptySet()).toList()
-                if (fromStore.isNotEmpty()) fromStore else listOf("Arijit Singh", "Taylor Swift", "KK", "Shreya Ghoshal")
-            }
-            val effectiveLanguages: List<String> = if (selectedLanguages.isNotEmpty()) {
-                selectedLanguages
-            } else {
-                val fromStore = runCatching { onboardingDataStore.selectedLanguages.first() }.getOrDefault(emptySet()).toList()
-                if (fromStore.isNotEmpty()) fromStore else listOf("Hindi", "English")
-            }
-
             // Always resolve any missing artist images in background
             resolveMissingArtistImages(effectiveArtists)
 
@@ -255,20 +334,18 @@ class MusicViewModel(
 
             // Only update and overwrite cache if we successfully retrieved shelves
             if (shelves.isNotEmpty()) {
-                // If newly fetched shelves only contains Recommended for today and old shelves had more, preserve old artist/lang shelves!
-                if (shelves.size <= 1 && _homeShelves.value.size > 1) {
-                    val remainingOldShelves = _homeShelves.value.filter { it.title != "Recommended for today" }
-                    shelves.addAll(remainingOldShelves)
-                    remainingOldShelves.forEach { allSongs.addAll(it.songs) }
-                }
-
                 _homeShelves.value = shelves
                 val shortcuts = allSongs.distinctBy { it.id }.take(6)
                 _fallbackShortcuts.value = shortcuts
                 _recommendedSongs.value = allSongs.distinctBy { it.id }
 
-                // Save to persistent cache with current timestamp
-                homeFeedCacheManager.saveCache(shelves, shortcuts)
+                // Save to persistent cache with current timestamp and selections
+                homeFeedCacheManager.saveCache(
+                    shelves = shelves,
+                    fallbackShortcuts = shortcuts,
+                    artists = effectiveArtists,
+                    languages = effectiveLanguages
+                )
             }
 
             _isHomeLoading.value = false
@@ -971,11 +1048,11 @@ class MusicViewModel(
             _isPlaying.value = false
             _isTrackLoading.value = false
         } else {
-            // Check if player has loaded media, otherwise trigger playTrackHelper
-            if (PlaybackManager.hasCurrentMedia()) {
+            // Check if player has loaded media; rely on PlaybackManager state callbacks instead of forcing _isPlaying = true
+            if (PlaybackManager.hasPlayableMedia()) {
                 PlaybackManager.resume()
-                _isPlaying.value = true
             } else {
+                PlaybackManager.setPendingSeek(_progressMs.value)
                 playTrackHelper(song)
             }
         }
@@ -1494,10 +1571,7 @@ class MusicViewModel(
     }
 
     fun loadDeviceSongs() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val deviceMedia = repository.getDeviceMediaSongs(context)
-            _deviceSongs.value = deviceMedia
-        }
+        scanDeviceSongs()
     }
 
     fun playSongsList(songsList: List<Song>) {
@@ -1618,109 +1692,22 @@ class MusicViewModel(
     fun deleteDownloadedTrack(songId: String) {
         DownloadManager.deleteDownloadedTrack(context, songId)
         refreshDownloadedTracks()
-    }    private val prefs = context.getSharedPreferences("metrolist_prefs", android.content.Context.MODE_PRIVATE)
-
-    private val _deviceMediaFolders = MutableStateFlow<Set<String>>(
-        prefs.getStringSet("device_media_folders", setOf("Music", "Download", "Downloads")) ?: setOf("Music", "Download", "Downloads")
-    )
-    val deviceMediaFolders: StateFlow<Set<String>> = _deviceMediaFolders.asStateFlow()
-
-    fun addDeviceMediaFolder(folderName: String) {
-        val cleaned = folderName.trim().trim('/')
-        if (cleaned.isNotEmpty()) {
-            val updated = _deviceMediaFolders.value + cleaned
-            _deviceMediaFolders.value = updated
-            prefs.edit().putStringSet("device_media_folders", updated).apply()
-            scanDeviceSongs()
-        }
-    }
-
-    fun removeDeviceMediaFolder(folderName: String) {
-        val updated = _deviceMediaFolders.value - folderName
-        _deviceMediaFolders.value = updated
-        prefs.edit().putStringSet("device_media_folders", updated).apply()
-        scanDeviceSongs()
-    }
-
-    fun shouldShowDeviceMediaNotice(): Boolean {
-        val hasPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_MEDIA_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        } else {
-            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        }
-        if (!hasPermission) return true
-
-        val shown = prefs.getBoolean("device_media_notice_shown", false)
-        if (!shown) {
-            prefs.edit().putBoolean("device_media_notice_shown", true).apply()
-            return true
-        }
-        return false
     }
 
     fun scanDeviceSongs() {
         viewModelScope.launch(Dispatchers.IO) {
-            val list = mutableListOf<Song>()
-            val uri = android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-            val projection = arrayOf(
-                android.provider.MediaStore.Audio.Media._ID,
-                android.provider.MediaStore.Audio.Media.TITLE,
-                android.provider.MediaStore.Audio.Media.ARTIST,
-                android.provider.MediaStore.Audio.Media.ALBUM,
-                android.provider.MediaStore.Audio.Media.DURATION,
-                android.provider.MediaStore.Audio.Media.DATA
-            )
-            val selection = "${android.provider.MediaStore.Audio.Media.IS_MUSIC} != 0"
             try {
-                val allowedFolders = _deviceMediaFolders.value.map { it.lowercase() }
-                context.contentResolver.query(uri, projection, selection, null, null)?.use { cursor ->
-                    val idCol = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media._ID)
-                    val titleCol = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media.TITLE)
-                    val artistCol = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media.ARTIST)
-                    val albumCol = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media.ALBUM)
-                    val durCol = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media.DURATION)
-                    val dataCol = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media.DATA)
-                    
-                    while (cursor.moveToNext()) {
-                        val idVal = cursor.getLong(idCol).toString()
-                        val titleVal = cursor.getString(titleCol) ?: "Unknown Track"
-                        val artistVal = cursor.getString(artistCol) ?: "Unknown Artist"
-                        val durationVal = (cursor.getLong(durCol) / 1000).toInt()
-                        val pathVal = cursor.getString(dataCol) ?: ""
-                        
-                        val pathLower = pathVal.lowercase()
-                        val matchesFolder = allowedFolders.any { folder ->
-                            pathLower.contains("/${folder}/") || pathLower.endsWith("/${folder}") || pathLower.contains("/${folder}")
-                        }
-
-                        if (matchesFolder) {
-                            val parentFolder = if (pathVal.isNotEmpty()) {
-                                java.io.File(pathVal).parentFile?.name ?: "Music"
-                            } else {
-                                "Music"
-                            }
-
-                            list.add(
-                                Song(
-                                    id = idVal,
-                                    title = titleVal,
-                                    artist = artistVal,
-                                    album = parentFolder,
-                                    duration = durationVal,
-                                    coverUrl = "defaultthumbnail"
-                                )
-                            )
-                        }
-                    }
-                }
+                val list = repository.getDeviceMediaSongs(context)
+                _deviceSongs.value = list
             } catch (e: Exception) {
                 Timber.e(e, "scanDeviceSongs failed")
             }
-            _deviceSongs.value = list
         }
     }
     override fun onCleared() {
         super.onCleared()
-        PlaybackManager.release()
+        if (!PlaybackManager.isPlaying() && !PlaybackManager.hasPlayableMedia()) {
+            PlaybackManager.release()
+        }
     }
 }
