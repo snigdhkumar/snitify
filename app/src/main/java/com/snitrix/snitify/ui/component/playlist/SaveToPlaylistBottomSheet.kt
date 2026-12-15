@@ -84,10 +84,14 @@ fun SaveToPlaylistBottomSheet(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
+    val sheetBg = if (appColors.isLight) appColors.surfaceLowest else SheetDark
+    val textPrimary = appColors.onBackground
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = SheetDark,
+        containerColor = sheetBg,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         dragHandle = {
@@ -117,7 +121,7 @@ fun SaveToPlaylistBottomSheet(
             ) {
                 Text(
                     text = "Cancel",
-                    color = Color.White,
+                    color = textPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
@@ -131,7 +135,7 @@ fun SaveToPlaylistBottomSheet(
 
                 Text(
                     text = "Done",
-                    color = Color.White,
+                    color = textPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
@@ -154,7 +158,7 @@ fun SaveToPlaylistBottomSheet(
             ) {
                 Text(
                     text = "Save in",
-                    color = Color.White,
+                    color = textPrimary,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -223,7 +227,7 @@ fun SaveToPlaylistBottomSheet(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Liked Songs",
-                                color = Color.White,
+                                color = textPrimary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -322,7 +326,7 @@ fun SaveToPlaylistBottomSheet(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = playlist.name,
-                                color = Color.White,
+                                color = textPrimary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -407,7 +411,7 @@ fun SaveToPlaylistBottomSheet(
 
                         Text(
                             text = "New playlist",
-                            color = Color.White,
+                            color = textPrimary,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -453,7 +457,7 @@ fun SaveToPlaylistBottomSheet(
             title = {
                 Text(
                     text = "Give your playlist a name",
-                    color = Color.White,
+                    color = textPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp
                 )
@@ -465,8 +469,8 @@ fun SaveToPlaylistBottomSheet(
                     placeholder = { Text("My playlist", color = Color(0xFF888888)) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = textPrimary,
+                        unfocusedTextColor = textPrimary,
                         focusedBorderColor = SpotifyGreen,
                         unfocusedBorderColor = Color(0xFF555555),
                         cursorColor = SpotifyGreen
@@ -509,7 +513,7 @@ fun SaveToPlaylistBottomSheet(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
                 ) {
-                    Text("Cancel", color = Color.White)
+                    Text("Cancel", color = textPrimary)
                 }
             },
             containerColor = Color(0xFF242424),

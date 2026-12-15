@@ -76,6 +76,7 @@ fun ArtistCard(
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
         Box(
             modifier = Modifier.size(92.dp),
             contentAlignment = Alignment.Center
@@ -85,7 +86,7 @@ fun ArtistCard(
                 modifier = Modifier
                     .size(86.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF242424)),
+                    .background(if (appColors.isLight) appColors.surface else Color(0xFF242424)),
                 contentAlignment = Alignment.Center
             ) {
                 SpotifyAsyncImage(
@@ -116,13 +117,13 @@ fun ArtistCard(
                     modifier = Modifier
                         .size(24.dp)
                         .clip(CircleShape)
-                        .background(Color.White),
+                        .background(if (appColors.isLight) appColors.primaryAccent else Color.White),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_check_24),
                         contentDescription = "Selected",
-                        tint = Color.Black,
+                        tint = if (appColors.isLight) Color.White else Color.Black,
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -133,7 +134,7 @@ fun ArtistCard(
 
         Text(
             text = name,
-            color = if (isSelected) Color.White else Color(0xFFB3B3B3),
+            color = if (isSelected) appColors.onBackground else appColors.onSurfaceVariant,
             fontSize = 13.sp,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
             textAlign = TextAlign.Center,

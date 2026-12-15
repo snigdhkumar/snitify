@@ -182,10 +182,12 @@ fun SettingsMainStep(
         }
     }
 
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF121212))
+            .background(appColors.background)
             .statusBarsPadding()
     ) {
         // Top App Bar (Normal mode or Inline Search mode)
@@ -207,14 +209,14 @@ fun SettingsMainStep(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_back),
                         contentDescription = "Back",
-                        tint = Color.White,
+                        tint = appColors.onBackground,
                         modifier = Modifier.size(22.dp)
                     )
                 }
 
                 Text(
                     text = "Settings",
-                    color = Color.White,
+                    color = appColors.onBackground,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = CircularSp,
@@ -232,7 +234,7 @@ fun SettingsMainStep(
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_search_24),
                         contentDescription = "Search Settings",
-                        tint = Color.White,
+                        tint = appColors.onBackground,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -259,7 +261,7 @@ fun SettingsMainStep(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_back),
                         contentDescription = "Back",
-                        tint = Color.White,
+                        tint = appColors.onBackground,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -269,12 +271,12 @@ fun SettingsMainStep(
                     onValueChange = { searchQuery = it },
                     singleLine = true,
                     textStyle = TextStyle(
-                        color = Color.White,
+                        color = appColors.onBackground,
                         fontSize = 16.sp,
                         fontFamily = CircularSp,
                         fontWeight = FontWeight.Normal
                     ),
-                    cursorBrush = SolidColor(Color(0xFF1DB954)),
+                    cursorBrush = SolidColor(appColors.primaryAccent),
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = 8.dp)
@@ -284,7 +286,7 @@ fun SettingsMainStep(
                             if (searchQuery.isEmpty()) {
                                 Text(
                                     text = "Search settings",
-                                    color = Color(0xFFA7A7A7),
+                                    color = appColors.onSurfaceVariant,
                                     fontSize = 16.sp,
                                     fontFamily = CircularSp
                                 )
@@ -337,21 +339,21 @@ fun SettingsMainStep(
                                 modifier = Modifier
                                     .size(84.dp)
                                     .clip(CircleShape)
-                                    .border(1.5.dp, Color(0xFF282828), CircleShape)
+                                    .border(1.5.dp, appColors.divider, CircleShape)
                             )
                         } else {
                             Box(
                                 modifier = Modifier
                                     .size(84.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF282828)),
+                                    .background(appColors.surface),
                                 contentAlignment = Alignment.Center
                             ) {
                                 val initial = displayName.trim().firstOrNull()?.uppercaseChar()
                                 if (initial != null && initial.isLetterOrDigit()) {
                                     Text(
                                         text = initial.toString(),
-                                        color = Color.White,
+                                        color = appColors.onBackground,
                                         fontSize = 34.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = CircularSp
@@ -360,7 +362,7 @@ fun SettingsMainStep(
                                     Icon(
                                         painter = painterResource(id = R.drawable.encore_icon_user_24),
                                         contentDescription = "Profile",
-                                        tint = Color(0xFFA7A7A7),
+                                        tint = appColors.onSurfaceVariant,
                                         modifier = Modifier.size(40.dp)
                                     )
                                 }
@@ -371,7 +373,7 @@ fun SettingsMainStep(
 
                         Text(
                             text = displayName,
-                            color = Color.White,
+                            color = appColors.onBackground,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = CircularSp,
@@ -384,7 +386,7 @@ fun SettingsMainStep(
 
                         Text(
                             text = bio,
-                            color = Color(0xFFA7A7A7),
+                            color = appColors.onSurfaceVariant,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Normal,
                             fontFamily = CircularSp,
@@ -406,8 +408,9 @@ fun SettingsMainStep(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(96.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF242424))
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (appColors.isLight) appColors.surfaceLowest else appColors.surfaceLow)
+                                .border(1.dp, appColors.divider, RoundedCornerShape(16.dp))
                                 .clickable {
                                     isDataSaverEnabled = !isDataSaverEnabled
                                     settingsPrefs.edit().putBoolean("data_saver_mode", isDataSaverEnabled).apply()
@@ -424,13 +427,13 @@ fun SettingsMainStep(
                                 Icon(
                                     painter = painterResource(id = R.drawable.encore_icon_chart_bar_24),
                                     contentDescription = "Data Saver",
-                                    tint = if (isDataSaverEnabled) Color(0xFF1DB954) else Color.White,
+                                    tint = if (isDataSaverEnabled) appColors.primaryAccent else appColors.onBackground,
                                     modifier = Modifier.size(24.dp)
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = "Data Saver mode",
-                                    color = Color.White,
+                                    color = appColors.onBackground,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = CircularSp
@@ -438,7 +441,7 @@ fun SettingsMainStep(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = if (isDataSaverEnabled) "On" else "Always off",
-                                    color = Color(0xFFA7A7A7),
+                                    color = appColors.onSurfaceVariant,
                                     fontSize = 11.sp,
                                     fontFamily = CircularSp
                                 )
@@ -450,8 +453,9 @@ fun SettingsMainStep(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(96.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF242424))
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (appColors.isLight) appColors.surfaceLowest else appColors.surfaceLow)
+                                .border(1.dp, appColors.divider, RoundedCornerShape(16.dp))
                                 .clickable {
                                     isPrivateSessionEnabled = !isPrivateSessionEnabled
                                     settingsPrefs.edit().putBoolean("private_session_mode", isPrivateSessionEnabled).apply()
@@ -468,13 +472,13 @@ fun SettingsMainStep(
                                 Icon(
                                     painter = painterResource(id = R.drawable.encore_icon_hidden_24),
                                     contentDescription = "Private session",
-                                    tint = if (isPrivateSessionEnabled) Color(0xFF1DB954) else Color.White,
+                                    tint = if (isPrivateSessionEnabled) appColors.primaryAccent else appColors.onBackground,
                                     modifier = Modifier.size(24.dp)
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = "Private session",
-                                    color = Color.White,
+                                    color = appColors.onBackground,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = CircularSp
@@ -482,7 +486,7 @@ fun SettingsMainStep(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = if (isPrivateSessionEnabled) "On" else "Off",
-                                    color = Color(0xFFA7A7A7),
+                                    color = appColors.onSurfaceVariant,
                                     fontSize = 11.sp,
                                     fontFamily = CircularSp
                                 )
@@ -512,7 +516,7 @@ fun SettingsMainStep(
                         ) {
                             Text(
                                 text = "Couldn't find \"$searchQuery\"",
-                                color = Color.White,
+                                color = appColors.onBackground,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = CircularSp,
@@ -521,7 +525,7 @@ fun SettingsMainStep(
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = "Try searching for something else, like playback, audio, or account.",
-                                color = Color(0xFFA7A7A7),
+                                color = appColors.onSurfaceVariant,
                                 fontSize = 13.sp,
                                 fontFamily = CircularSp,
                                 textAlign = TextAlign.Center
@@ -551,6 +555,7 @@ private fun SettingsNavRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val rowColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -561,7 +566,7 @@ private fun SettingsNavRow(
         Icon(
             painter = painterResource(id = iconRes),
             contentDescription = title,
-            tint = Color(0xFFA7A7A7),
+            tint = rowColors.onSurfaceVariant,
             modifier = Modifier.size(24.dp)
         )
         Spacer(modifier = Modifier.width(16.dp))
@@ -570,7 +575,7 @@ private fun SettingsNavRow(
         ) {
             Text(
                 text = title,
-                color = Color.White,
+                color = rowColors.onBackground,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = CircularSp
@@ -578,7 +583,7 @@ private fun SettingsNavRow(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                color = Color(0xFFA7A7A7),
+                color = rowColors.onSurfaceVariant,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Normal,
                 fontFamily = CircularSp
@@ -587,7 +592,7 @@ private fun SettingsNavRow(
         Icon(
             painter = painterResource(id = R.drawable.encore_icon_chevron_right_24),
             contentDescription = null,
-            tint = Color(0xFF777777),
+            tint = rowColors.onSurfaceVariant.copy(alpha = 0.7f),
             modifier = Modifier.size(16.dp)
         )
     }

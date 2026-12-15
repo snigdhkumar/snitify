@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color(0xFF0B0B0B))
+                                .background(com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.background)
                         )
                     }
                     false -> {

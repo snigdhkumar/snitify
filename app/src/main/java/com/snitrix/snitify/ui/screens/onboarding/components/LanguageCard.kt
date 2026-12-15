@@ -52,8 +52,9 @@ fun LanguageCard(
         label = "langCardScale"
     )
 
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
     val borderColor by animateColorAsState(
-        targetValue = if (isSelected) SpotifyGreen else Color(0x33FFFFFF),
+        targetValue = if (isSelected) appColors.primaryAccent else if (appColors.isLight) appColors.divider else Color(0x33FFFFFF),
         animationSpec = tween(200),
         label = "langBorderColor"
     )
@@ -68,6 +69,8 @@ fun LanguageCard(
                 brush = Brush.linearGradient(
                     colors = if (isSelected) {
                         listOf(gradientColors.first().copy(alpha = 0.85f), gradientColors.last().copy(alpha = 0.95f))
+                    } else if (appColors.isLight) {
+                        listOf(gradientColors.first().copy(alpha = 0.24f), appColors.surfaceLowest)
                     } else {
                         listOf(gradientColors.first().copy(alpha = 0.45f), Color(0xFF1E1E1E))
                     }
@@ -86,9 +89,10 @@ fun LanguageCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
+                val cardTextColor = if (isSelected || !appColors.isLight) Color.White else appColors.onBackground
                 Text(
                     text = nativeTitle,
-                    color = Color.White,
+                    color = cardTextColor,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -115,7 +119,7 @@ fun LanguageCard(
 
             Text(
                 text = title,
-                color = if (isSelected) Color.White else Color(0xFFB3B3B3),
+                color = if (isSelected) Color.White else if (appColors.isLight) appColors.onSurfaceVariant else Color(0xFFB3B3B3),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,

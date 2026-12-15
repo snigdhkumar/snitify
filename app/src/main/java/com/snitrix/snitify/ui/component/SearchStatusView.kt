@@ -62,7 +62,7 @@ fun SearchStatusView(
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_offline_sync_24),
                         contentDescription = "No Internet",
-                        tint = Color(0xFFB3B3B3),
+                        tint = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.onSurfaceVariant,
                         modifier = Modifier.size(48.dp)
                     )
 
@@ -70,7 +70,7 @@ fun SearchStatusView(
 
                     Text(
                         text = "No internet connection",
-                        color = Color.White,
+                        color = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.onBackground,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
@@ -80,7 +80,7 @@ fun SearchStatusView(
 
                     Text(
                         text = "Please check your network settings and try again.",
-                        color = Color(0xFFB3B3B3),
+                        color = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.onSurfaceVariant,
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center,
                         lineHeight = 20.sp
@@ -126,7 +126,7 @@ fun SearchStatusView(
 
                     Text(
                         text = "Taking longer than usual...",
-                        color = Color.White,
+                        color = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.onBackground,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
@@ -136,7 +136,7 @@ fun SearchStatusView(
 
                     Text(
                         text = "Your connection seems slow. We're still trying to fetch artists.",
-                        color = Color(0xFFB3B3B3),
+                        color = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.onSurfaceVariant,
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center,
                         lineHeight = 20.sp
@@ -147,15 +147,15 @@ fun SearchStatusView(
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape)
-                            .background(Color(0xFF282828))
+                            .border(1.dp, com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.divider, CircleShape)
+                            .background(com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.surface)
                             .clickable { onRetry() }
                             .padding(horizontal = 24.dp, vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "Retry Search",
-                            color = Color.White,
+                            color = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.onBackground,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -165,7 +165,7 @@ fun SearchStatusView(
                 SearchErrorState.EMPTY_RESULTS -> {
                     Text(
                         text = if (searchQuery.isNotBlank()) "No artists found for \"$searchQuery\"" else "No artists available",
-                        color = Color.White,
+                        color = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.onBackground,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center

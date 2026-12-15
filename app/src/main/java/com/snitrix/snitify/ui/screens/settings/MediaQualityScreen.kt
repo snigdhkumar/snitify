@@ -81,10 +81,11 @@ fun MediaQualityScreen(
         }
     }
 
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF121212))
+            .background(appColors.background)
             .statusBarsPadding()
     ) {
         SpotifyTopBar(
@@ -163,11 +164,12 @@ fun MediaQualityScreen(
             "very_high" to "Very high (256-320 kbps)"
         )
 
+        val dialogColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
         AlertDialog(
             onDismissRequest = { showQualityDialog = false },
-            containerColor = Color(0xFF242424),
+            containerColor = if (dialogColors.isLight) dialogColors.surfaceLowest else Color(0xFF242424),
             title = {
-                Text("Streaming quality", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("Streaming quality", color = dialogColors.onBackground, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             },
             text = {
                 Column {
@@ -191,13 +193,13 @@ fun MediaQualityScreen(
                                     showQualityDialog = false
                                 },
                                 colors = RadioButtonDefaults.colors(
-                                    selectedColor = Color(0xFF1DB954),
-                                    unselectedColor = Color(0xFF727272)
+                                    selectedColor = dialogColors.primaryAccent,
+                                    unselectedColor = dialogColors.onSurfaceVariant
                                 )
                             )
                             Text(
                                 text = label,
-                                color = Color.White,
+                                color = dialogColors.onBackground,
                                 fontSize = 14.sp,
                                 modifier = Modifier.padding(start = 8.dp)
                             )
@@ -207,7 +209,7 @@ fun MediaQualityScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showQualityDialog = false }) {
-                    Text("Done", color = Color(0xFF1DB954), fontWeight = FontWeight.Bold)
+                    Text("Done", color = dialogColors.primaryAccent, fontWeight = FontWeight.Bold)
                 }
             }
         )

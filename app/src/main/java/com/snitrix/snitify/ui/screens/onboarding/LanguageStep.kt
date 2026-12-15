@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -128,10 +129,12 @@ fun LanguageStep(
         }
     }
 
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkBackground)
+            .background(appColors.background)
     ) {
         Column(
             modifier = Modifier
@@ -151,7 +154,7 @@ fun LanguageStep(
                 ) {
                     Text(
                         text = "What music do\nyou like?",
-                        color = Color.White,
+                        color = appColors.onBackground,
                         fontSize = 30.sp,
                         fontWeight = FontWeight.Bold,
                         lineHeight = 36.sp,
@@ -163,7 +166,7 @@ fun LanguageStep(
                     if (onSkipClick != null) {
                         Text(
                             text = "Skip",
-                            color = Color(0xFFA7A7A7),
+                            color = appColors.onSurfaceVariant,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
@@ -179,20 +182,25 @@ fun LanguageStep(
 
                 Text(
                     text = "Choose 1 or more languages you listen to.",
-                    color = Color(0xFFB3B3B3),
+                    color = appColors.onSurfaceVariant,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Normal
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Spotify-Style White Capsule Language Search Bar
+                // Spotify-Style Capsule Language Search Bar
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.White)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (appColors.isLight) appColors.surfaceLowest else Color.White)
+                        .border(
+                            1.dp,
+                            if (appColors.isLight) appColors.divider else Color.Transparent,
+                            RoundedCornerShape(12.dp)
+                        )
                         .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
@@ -313,8 +321,8 @@ fun LanguageStep(
                         brush = Brush.verticalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                DarkBackground.copy(alpha = 0.88f),
-                                DarkBackground
+                                appColors.background.copy(alpha = 0.88f),
+                                appColors.background
                             )
                         )
                     )
@@ -327,7 +335,7 @@ fun LanguageStep(
                 ) {
                     Text(
                         text = "${selectedLanguages.size} SELECTED",
-                        color = Color.White,
+                        color = appColors.onBackground,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.4.sp,
@@ -337,8 +345,8 @@ fun LanguageStep(
                     Button(
                         onClick = onContinueClick,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White,
-                            contentColor = Color.Black
+                            containerColor = if (appColors.isLight) appColors.primaryAccent else Color.White,
+                            contentColor = if (appColors.isLight) Color.White else Color.Black
                         ),
                         shape = RoundedCornerShape(32.dp),
                         modifier = Modifier
@@ -349,7 +357,7 @@ fun LanguageStep(
                             text = "Done",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.Black
+                            color = if (appColors.isLight) Color.White else Color.Black
                         )
                     }
                 }

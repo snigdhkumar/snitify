@@ -5,7 +5,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -44,19 +51,29 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -143,29 +160,57 @@ fun NowPlayingScreen(
     val density = LocalDensity.current
     val screenHeightPx = with(density) { screenHeight.toPx() }
 
-    // 100% opaque solid background: darkened dominant color blending into Spotify Black (#121212)
-    val solidDominantColor = Color(
-        red = (animatedBgColor.red * 0.70f).coerceIn(0f, 1f),
-        green = (animatedBgColor.green * 0.70f).coerceIn(0f, 1f),
-        blue = (animatedBgColor.blue * 0.70f).coerceIn(0f, 1f),
-        alpha = 1.0f
-    )
-    val solidMidColor = Color(
-        red = (animatedBgColor.red * 0.35f).coerceIn(0f, 1f),
-        green = (animatedBgColor.green * 0.35f).coerceIn(0f, 1f),
-        blue = (animatedBgColor.blue * 0.35f).coerceIn(0f, 1f),
-        alpha = 1.0f
-    )
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
+    val baseBgColor = if (appColors.isLight) appColors.background else Color(0xFF111112)
+
+    // 100% opaque solid background: dynamic atmospheric lighting glow blending into #111112 / light base
+    val solidDominantColor = if (appColors.isLight) {
+        androidx.compose.ui.graphics.lerp(appColors.background, animatedBgColor, 0.24f)
+    } else {
+        Color(
+            red = (animatedBgColor.red * 0.62f).coerceIn(0f, 1f),
+            green = (animatedBgColor.green * 0.62f).coerceIn(0f, 1f),
+            blue = (animatedBgColor.blue * 0.62f).coerceIn(0f, 1f),
+            alpha = 1.0f
+        )
+    }
+    val solidMidColor = if (appColors.isLight) {
+        androidx.compose.ui.graphics.lerp(appColors.background, animatedBgColor, 0.10f)
+    } else {
+        Color(
+            red = (animatedBgColor.red * 0.30f).coerceIn(0f, 1f),
+            green = (animatedBgColor.green * 0.30f).coerceIn(0f, 1f),
+            blue = (animatedBgColor.blue * 0.30f).coerceIn(0f, 1f),
+            alpha = 1.0f
+        )
+    }
     val backgroundBrush = Brush.verticalGradient(
         colors = listOf(
             solidDominantColor,
             solidMidColor,
-            DarkBase,
-            DarkBase
+            baseBgColor,
+            baseBgColor
         ),
         startY = 0f,
-        endY = screenHeightPx * 0.75f
+        endY = screenHeightPx * 0.78f
     )
+    val vignetteBrush = if (appColors.isLight) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.Transparent,
+                appColors.background.copy(alpha = 0.35f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFF111112).copy(alpha = 0.18f),
+                Color.Transparent,
+                Color(0xFF0B0B0C).copy(alpha = 0.72f),
+                Color(0xFF0D0D0E)
+            )
+        )
+    }
 
     val trackDurationMs = (track.duration * 1000L).coerceAtLeast(0L)
     val effectiveDurationMs = if (durationMs > 0) durationMs else trackDurationMs
@@ -182,8 +227,9 @@ fun NowPlayingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkBase)
+            .background(baseBgColor)
             .background(backgroundBrush)
+            .background(vignetteBrush)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -199,7 +245,10 @@ fun NowPlayingScreen(
                 .padding(bottom = if (lyricsEnabled) 0.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // ─── 1. TOP BAR (Screenshot 1) ────────────────────────────────────────────────
+            // ─── 1. TOP BAR (Liquid Glass Capsule Controls) ───────────────────────────────
+            val glassBtnBg = if (appColors.isLight) appColors.surface else Color.White.copy(alpha = 0.10f)
+            val glassBtnBorder = if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.08f)
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -207,36 +256,39 @@ fun NowPlayingScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Left: Chevron Down (official Encore icon)
+                // Left: Chevron Down inside liquid-glass circle
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(glassBtnBg)
+                        .border(1.dp, glassBtnBorder, CircleShape)
                         .clickable(
                             onClick = onDismiss,
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ),
-                    contentAlignment = Alignment.CenterStart
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_chevron_down_24),
                         contentDescription = "Collapse",
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp)
+                        tint = appColors.onBackground,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
                 // Center: Context Header & Playlist Title
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
                 ) {
                     Text(
                         text = playbackSourceInfo.header.uppercase(),
-                        color = TextSubtle,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.5.sp,
+                        color = appColors.onSurfaceVariant.copy(alpha = 0.78f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 1.2.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
@@ -244,31 +296,34 @@ fun NowPlayingScreen(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = if (playbackSourceInfo.title.isNotBlank()) playbackSourceInfo.title else (track.album.ifBlank { "Snitify" }),
-                        color = Color.White,
+                        color = appColors.onBackground,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
                     )
                 }
 
-                // Right: 3-dots Menu Icon
+                // Right: 3-dots Menu Icon inside liquid-glass circle
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(glassBtnBg)
+                        .border(1.dp, glassBtnBorder, CircleShape)
                         .clickable(
                             onClick = { showMenuDialog = true },
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ),
-                    contentAlignment = Alignment.CenterEnd
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_more_android_24),
                         contentDescription = "Options",
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp)
+                        tint = appColors.onBackground,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -289,10 +344,31 @@ fun NowPlayingScreen(
                     .padding(vertical = 16.dp)
             }
 
+            val artworkScale by animateFloatAsState(
+                targetValue = if (isPlaying) 1.0f else 0.94f,
+                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+                label = "artworkScale"
+            )
+
             Box(
-                modifier = artworkModifier,
+                modifier = artworkModifier.scale(artworkScale),
                 contentAlignment = Alignment.Center
             ) {
+                // Soft colored ambient backlight halo behind cover
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight(0.92f)
+                        .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    animatedBgColor.copy(alpha = if (appColors.isLight) 0.25f else 0.48f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+
                 AnimatedContent(
                     targetState = track,
                     transitionSpec = {
@@ -312,18 +388,42 @@ fun NowPlayingScreen(
                     },
                     label = "trackAlbumArtTransition"
                 ) { targetTrack ->
-                    val artworkCornerRadius = 8.dp
-                    SpotifyAsyncImage(
-                        model = targetTrack.withHighResCover().finalCover,
-                        contentDescription = "Album Artwork",
-                        contentScale = ContentScale.Crop,
-                        shape = RoundedCornerShape(artworkCornerRadius),
-                        fallbackIconRes = R.drawable.encore_icon_track_24,
+                    val artworkCornerRadius = 26.dp
+                    Box(
                         modifier = Modifier
                             .fillMaxHeight()
                             .aspectRatio(1f, matchHeightConstraintsFirst = true)
-                            .shadow(elevation = 16.dp, shape = RoundedCornerShape(artworkCornerRadius))
-                    )
+                            .shadow(elevation = 24.dp, shape = RoundedCornerShape(artworkCornerRadius))
+                            .clip(RoundedCornerShape(artworkCornerRadius))
+                            .border(
+                                1.dp,
+                                if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.14f),
+                                RoundedCornerShape(artworkCornerRadius)
+                            )
+                    ) {
+                        SpotifyAsyncImage(
+                            model = targetTrack.withHighResCover().finalCover,
+                            contentDescription = "Album Artwork",
+                            contentScale = ContentScale.Crop,
+                            shape = RoundedCornerShape(artworkCornerRadius),
+                            fallbackIconRes = R.drawable.encore_icon_track_24,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        // Subtle specular glass top edge reflection
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.12f),
+                                            Color.Transparent,
+                                            Color.Black.copy(alpha = 0.18f)
+                                        )
+                                    )
+                                )
+                        )
+                    }
                 }
             }
 
@@ -340,16 +440,17 @@ fun NowPlayingScreen(
                 Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
                         text = track.title,
-                        color = Color.White,
-                        fontSize = if (track.title.length > 25) 20.sp else 23.sp,
-                        fontWeight = FontWeight.Bold,
+                        color = appColors.onBackground,
+                        fontSize = if (track.title.length > 25) 20.sp else 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.4).sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = track.artist,
-                        color = TextSubtle,
+                        color = appColors.onSurfaceVariant,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Normal,
                         maxLines = 1,
@@ -357,33 +458,23 @@ fun NowPlayingScreen(
                     )
                 }
 
-                // Heart Button (Favourite)
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clickable(
-                            onClick = {
-                                viewModel.toggleLike(track)
-                                Toast.makeText(
-                                    context,
-                                    if (!isLiked) "Added to Liked Songs" else "Removed from Liked Songs",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(
-                            id = if (isLiked) R.drawable.encore_icon_heart_active_24 else R.drawable.encore_icon_heart_24
-                        ),
-                        contentDescription = "Favorite",
-                        tint = if (isLiked) SpotifyGreen else Color.White,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
+                // Heart Button (Favourite) inside Liquid-Glass Circle with Like/Unlike Effect
+                com.snitrix.snitify.ui.component.AnimatedLikeButton(
+                    isLiked = isLiked,
+                    onToggle = {
+                        val willLike = !isLiked
+                        viewModel.toggleLike(track)
+                        Toast.makeText(
+                            context,
+                            if (willLike) "Added to Liked Songs" else "Removed from Liked Songs",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    showCircleBackground = true,
+                    hitSize = 48.dp,
+                    circleSize = 38.dp,
+                    iconSize = 19.dp
+                )
             }
 
             Spacer(modifier = Modifier.height(if (lyricsEnabled) 6.dp else 14.dp))
@@ -405,6 +496,12 @@ fun NowPlayingScreen(
                     sliderPosition?.let { viewModel.seekTo(it) }
                     sliderPosition = null
                 },
+                activeColor = appColors.onBackground,
+                inactiveColor = if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.16f),
+                thumbColor = appColors.onBackground,
+                trackHeight = 5.dp,
+                thumbWidth = 13.dp,
+                thumbHeight = 13.dp,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -418,13 +515,27 @@ fun NowPlayingScreen(
             ) {
                 Text(
                     text = displayProgressStr,
-                    color = TextSubtle,
-                    fontSize = 12.sp
+                    color = appColors.onSurfaceVariant,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium
                 )
+                if (track.album.isNotBlank() && track.album != "null") {
+                    Text(
+                        text = track.album,
+                        color = appColors.onSurfaceVariant.copy(alpha = 0.72f),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .padding(horizontal = 12.dp)
+                    )
+                }
                 Text(
                     text = durationStr,
-                    color = TextSubtle,
-                    fontSize = 12.sp
+                    color = appColors.onSurfaceVariant,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
 
@@ -444,7 +555,7 @@ fun NowPlayingScreen(
                     PlaybackMode.REPEAT_ALL -> R.drawable.encore_icon_repeat_24
                     PlaybackMode.REPEAT_ONE -> R.drawable.encore_icon_repeat_once_24
                 }
-                val modeTint = if (isModeActive) SpotifyGreen else TextSubtle
+                val modeTint = if (isModeActive) appColors.primaryAccent else appColors.onSurfaceVariant
 
                 Box(
                     modifier = Modifier
@@ -501,17 +612,36 @@ fun NowPlayingScreen(
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_skip_back_24),
                         contentDescription = "Previous",
-                        tint = Color.White,
+                        tint = appColors.onBackground,
                         modifier = Modifier.size(32.dp)
                     )
                 }
 
-                // Item 3: Play / Pause Center Circle (Solid white circle with black icon)
+                // Item 3: Hero Pearl-White Liquid Glass Play / Pause Button
+                val playCircleIconTint = if (appColors.isLight) Color.White else Color(0xFF141416)
                 Box(
                     modifier = Modifier
-                        .size(64.dp)
+                        .size(68.dp)
+                        .shadow(16.dp, CircleShape)
                         .clip(CircleShape)
-                        .background(Color.White)
+                        .background(
+                            if (appColors.isLight) {
+                                Brush.verticalGradient(listOf(appColors.primaryAccentBright, appColors.primaryAccent))
+                            } else {
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color(0xFFFFFFFF),
+                                        Color(0xFFF2F2F5),
+                                        Color(0xFFE1E2E6)
+                                    )
+                                )
+                            }
+                        )
+                        .border(
+                            1.dp,
+                            if (appColors.isLight) appColors.primaryAccent else Color.White.copy(alpha = 0.85f),
+                            CircleShape
+                        )
                         .clickable { viewModel.togglePlay() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -519,14 +649,14 @@ fun NowPlayingScreen(
                     if (isCurrentlyLoading) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(52.dp),
-                            color = Color.Black,
-                            trackColor = Color.Black.copy(alpha = 0.12f),
+                            color = playCircleIconTint,
+                            trackColor = playCircleIconTint.copy(alpha = 0.12f),
                             strokeWidth = 2.5.dp
                         )
                         Icon(
                             painter = painterResource(id = R.drawable.encore_icon_pause_24),
                             contentDescription = "Pause",
-                            tint = Color.Black,
+                            tint = playCircleIconTint,
                             modifier = Modifier.size(24.dp)
                         )
                     } else {
@@ -535,7 +665,7 @@ fun NowPlayingScreen(
                                 id = if (isPlaying) R.drawable.encore_icon_pause_24 else R.drawable.encore_icon_play_24
                             ),
                             contentDescription = "Play/Pause",
-                            tint = Color.Black,
+                            tint = playCircleIconTint,
                             modifier = Modifier.size(28.dp)
                         )
                     }
@@ -555,14 +685,14 @@ fun NowPlayingScreen(
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_skip_forward_24),
                         contentDescription = "Next",
-                        tint = Color.White,
+                        tint = appColors.onBackground,
                         modifier = Modifier.size(32.dp)
                     )
                 }
 
                 // Item 5: Sleep Timer (Stopwatch icon at Rightmost)
                 val isTimerActive = sleepTimerMinutes != null || isSleepTimerEndOfTrack
-                val timerTint = if (isTimerActive) SpotifyGreen else TextSubtle
+                val timerTint = if (isTimerActive) appColors.primaryAccent else appColors.onSurfaceVariant
 
                 Box(
                     modifier = Modifier
@@ -597,7 +727,7 @@ fun NowPlayingScreen(
                 }
             }
 
-            // ─── 6. EMBEDDED LYRICS SECTION (Circled Region in Screenshot 1) ──────────
+            // ─── 6. EMBEDDED LYRICS SECTION ───────────────────────────────────────────
             if (lyricsEnabled) {
                 Spacer(modifier = Modifier.height(4.dp))
                 EmbeddedLyricsCard(

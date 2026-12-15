@@ -2,11 +2,18 @@ package com.snitrix.snitify.ui.theme
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+enum class ThemeMode(val key: String, val displayName: String) {
+    AUTO("auto", "Auto"),
+    LIGHT("light", "Light"),
+    DARK("dark", "Dark")
+}
 
 enum class AppTheme(val key: String, val displayName: String) {
     BLOOD_RED("blood_red", "Blood Red"),
@@ -14,7 +21,8 @@ enum class AppTheme(val key: String, val displayName: String) {
     EMERALD_GREEN("emerald_green", "Emerald Green"),
     SAPPHIRE_BLUE("sapphire_blue", "Sapphire Blue"),
     GOLD_SUNSET("gold_sunset", "Gold Sunset"),
-    OLED_PURE_BLACK("oled_pure_black", "OLED Pure Black")
+    OLED_PURE_BLACK("oled_pure_black", "OLED Pure Black"),
+    RHYTHM_HUES_LIGHT("rhythm_hues_light", "Light Mode")
 }
 
 enum class PlayerBackgroundStyle(val key: String, val displayName: String) {
@@ -28,7 +36,16 @@ data class AppThemeColors(
     val primaryAccentBright: Color,
     val background: Color,
     val gradientTop: Color,
-    val gradientMid: Color
+    val gradientMid: Color,
+    val isLight: Boolean = false,
+    val surfaceLowest: Color = Color(0xFF121212),
+    val surfaceLow: Color = Color(0xFF181818),
+    val surface: Color = Color(0xFF282828),
+    val surfaceHigh: Color = Color(0xFF2E2E2E),
+    val surfaceHighest: Color = Color(0xFF383838),
+    val onBackground: Color = Color.White,
+    val onSurfaceVariant: Color = Color(0xFFB3B3B3),
+    val divider: Color = Color(0xFF2A2A2A)
 )
 
 val BloodRedThemeColors = AppThemeColors(
@@ -50,9 +67,17 @@ val ClassicPinkThemeColors = AppThemeColors(
 val EmeraldGreenThemeColors = AppThemeColors(
     primaryAccent = Color(0xFF1DB954),
     primaryAccentBright = Color(0xFF1ED760),
-    background = Color(0xFF0B0B0B),
-    gradientTop = Color(0xFF000000),
-    gradientMid = Color(0xFF000000)
+    background = Color(0xFF111112),
+    gradientTop = Color(0xFF5E5648),
+    gradientMid = Color(0xFF2D2923),
+    surfaceLowest = Color(0xFF111112),
+    surfaceLow = Color(0xFF1A1A1C),
+    surface = Color(0xFF1E1E21),
+    surfaceHigh = Color(0xFF28282C),
+    surfaceHighest = Color(0xFF323236),
+    onBackground = Color(0xFFF5F3EF),
+    onSurfaceVariant = Color(0xFF98989C),
+    divider = Color(0x14FFFFFF)
 )
 
 val SapphireBlueThemeColors = AppThemeColors(
@@ -79,17 +104,40 @@ val OledPureBlackThemeColors = AppThemeColors(
     gradientMid = Color(0xFF000000)
 )
 
+val RhythmHuesLightThemeColors = AppThemeColors(
+    primaryAccent = Color(0xFF026E00),
+    primaryAccentBright = Color(0xFF58B947),
+    background = Color(0xFFFFF9ED),
+    gradientTop = Color(0xFFF4EDE1),
+    gradientMid = Color(0xFFFFF9ED),
+    isLight = true,
+    surfaceLowest = Color(0xFFFFFFFF),
+    surfaceLow = Color(0xFFF9F3E7),
+    surface = Color(0xFFF4EDE1),
+    surfaceHigh = Color(0xFFEEE8DB),
+    surfaceHighest = Color(0xFFE8E2D6),
+    onBackground = Color(0xFF1E1C14),
+    onSurfaceVariant = Color(0xFF3F4A3B),
+    divider = Color(0xFFE8E2D6)
+)
+
 val LocalAppThemeColors = compositionLocalOf { EmeraldGreenThemeColors }
 
 object ThemeManager {
     private const val PREFS_NAME = "metrolist_theme_prefs"
     private const val KEY_THEME = "selected_theme"
+    private const val KEY_THEME_MODE = "selected_theme_mode"
     private const val KEY_WAVY_SLIDER = "wavy_slider_enabled"
     private const val KEY_BG_STYLE = "player_bg_style"
     private const val KEY_THUMBNAIL_ROTATION = "thumbnail_rotation_enabled"
     private const val KEY_LYRICS_ENABLED = "now_playing_lyrics_enabled"
 
     private var prefs: SharedPreferences? = null
+    private var isSystemDark: Boolean = true
+    private var preferredDarkTheme: AppTheme = AppTheme.EMERALD_GREEN
+
+    private val _themeMode = MutableStateFlow(ThemeMode.AUTO)
+    val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
     private val _currentTheme = MutableStateFlow(AppTheme.EMERALD_GREEN)
     val currentTheme: StateFlow<AppTheme> = _currentTheme.asStateFlow()
@@ -112,10 +160,27 @@ object ThemeManager {
     fun init(context: Context) {
         if (prefs == null) {
             prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            
-            val savedThemeKey = prefs?.getString(KEY_THEME, AppTheme.EMERALD_GREEN.key) ?: AppTheme.EMERALD_GREEN.key
-            val theme = AppTheme.entries.firstOrNull { it.key == savedThemeKey } ?: AppTheme.EMERALD_GREEN
-            setThemeInternal(theme)
+            isSystemDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+            val savedThemeKey = prefs?.getString(KEY_THEME, null)
+            val savedDarkTheme = savedThemeKey
+                ?.let { key -> AppTheme.entries.firstOrNull { it.key == key && it != AppTheme.RHYTHM_HUES_LIGHT } }
+            if (savedDarkTheme != null) {
+                preferredDarkTheme = savedDarkTheme
+            }
+
+            val savedModeKey = prefs?.getString(KEY_THEME_MODE, null)
+            val mode = if (savedModeKey != null) {
+                ThemeMode.entries.firstOrNull { it.key == savedModeKey } ?: ThemeMode.AUTO
+            } else {
+                when {
+                    savedThemeKey == AppTheme.RHYTHM_HUES_LIGHT.key -> ThemeMode.LIGHT
+                    savedThemeKey != null -> ThemeMode.DARK
+                    else -> ThemeMode.AUTO
+                }
+            }
+            _themeMode.value = mode
+            applyResolvedTheme()
 
             val wavy = prefs?.getBoolean(KEY_WAVY_SLIDER, false) ?: false
             _wavySliderEnabled.value = wavy
@@ -132,9 +197,46 @@ object ThemeManager {
         }
     }
 
+    fun setThemeMode(mode: ThemeMode) {
+        _themeMode.value = mode
+        prefs?.edit()?.putString(KEY_THEME_MODE, mode.key)?.apply()
+        applyResolvedTheme()
+    }
+
+    fun updateSystemDarkMode(systemIsDark: Boolean) {
+        if (isSystemDark != systemIsDark) {
+            isSystemDark = systemIsDark
+            if (_themeMode.value == ThemeMode.AUTO) {
+                applyResolvedTheme()
+            }
+        }
+    }
+
     fun setTheme(theme: AppTheme) {
-        prefs?.edit()?.putString(KEY_THEME, theme.key)?.apply()
+        if (theme != AppTheme.RHYTHM_HUES_LIGHT) {
+            preferredDarkTheme = theme
+            _themeMode.value = ThemeMode.DARK
+            prefs?.edit()
+                ?.putString(KEY_THEME, theme.key)
+                ?.putString(KEY_THEME_MODE, ThemeMode.DARK.key)
+                ?.apply()
+        } else {
+            _themeMode.value = ThemeMode.LIGHT
+            prefs?.edit()
+                ?.putString(KEY_THEME, theme.key)
+                ?.putString(KEY_THEME_MODE, ThemeMode.LIGHT.key)
+                ?.apply()
+        }
         setThemeInternal(theme)
+    }
+
+    private fun applyResolvedTheme() {
+        val resolved = when (_themeMode.value) {
+            ThemeMode.AUTO -> if (isSystemDark) preferredDarkTheme else AppTheme.RHYTHM_HUES_LIGHT
+            ThemeMode.LIGHT -> AppTheme.RHYTHM_HUES_LIGHT
+            ThemeMode.DARK -> preferredDarkTheme
+        }
+        setThemeInternal(resolved)
     }
 
     fun setWavySliderEnabled(enabled: Boolean) {
@@ -166,6 +268,7 @@ object ThemeManager {
             AppTheme.SAPPHIRE_BLUE -> SapphireBlueThemeColors
             AppTheme.GOLD_SUNSET -> GoldSunsetThemeColors
             AppTheme.OLED_PURE_BLACK -> OledPureBlackThemeColors
+            AppTheme.RHYTHM_HUES_LIGHT -> RhythmHuesLightThemeColors
         }
     }
 }

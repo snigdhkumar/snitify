@@ -92,10 +92,12 @@ fun SpotifyLanguageSelectionScreen(
         }
     }
 
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkBackground)
+            .background(appColors.background)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // ── Top Navigation & Title Bar ─────────────────────────
@@ -119,7 +121,7 @@ fun SpotifyLanguageSelectionScreen(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_back),
                             contentDescription = "Back",
-                            tint = Color.White,
+                            tint = appColors.onBackground,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -128,7 +130,7 @@ fun SpotifyLanguageSelectionScreen(
 
                     Text(
                         text = "Choose languages",
-                        color = Color.White,
+                        color = appColors.onBackground,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f)
@@ -136,20 +138,20 @@ fun SpotifyLanguageSelectionScreen(
 
                     Text(
                         text = "${selectedLanguages.size} selected",
-                        color = Color(0xFFA7A7A7),
+                        color = appColors.onSurfaceVariant,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
                 }
 
-                // ── Sticky White Capsule Search Bar ───────────────────
+                // ── Sticky Capsule Search Bar ────────────────────────
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.White)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (appColors.isLight) appColors.surfaceLowest else Color.White)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -270,8 +272,8 @@ fun SpotifyLanguageSelectionScreen(
                         brush = Brush.verticalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                DarkBackground.copy(alpha = 0.88f),
-                                DarkBackground
+                                appColors.background.copy(alpha = 0.88f),
+                                appColors.background
                             )
                         )
                     )
@@ -284,7 +286,7 @@ fun SpotifyLanguageSelectionScreen(
                 ) {
                     Text(
                         text = "${selectedLanguages.size} SELECTED",
-                        color = Color.White,
+                        color = appColors.onBackground,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.4.sp,
@@ -296,8 +298,8 @@ fun SpotifyLanguageSelectionScreen(
                             onSave(selectedLanguages)
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White,
-                            contentColor = Color.Black
+                            containerColor = if (appColors.isLight) appColors.primaryAccent else Color.White,
+                            contentColor = if (appColors.isLight) Color.White else Color.Black
                         ),
                         shape = RoundedCornerShape(32.dp),
                         modifier = Modifier
@@ -308,7 +310,7 @@ fun SpotifyLanguageSelectionScreen(
                             text = "Done",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.Black
+                            color = if (appColors.isLight) Color.White else Color.Black
                         )
                     }
                 }

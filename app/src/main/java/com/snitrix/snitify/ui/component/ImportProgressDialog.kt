@@ -72,8 +72,8 @@ fun ImportProgressDialog(
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(BackgroundBlack)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(20.dp))
+                    .background(if (appColors.isLight) appColors.surfaceLowest else BackgroundBlack)
+                    .border(1.dp, if (appColors.isLight) appColors.divider else GlassBorder, RoundedCornerShape(20.dp))
                     .padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -92,7 +92,7 @@ fun ImportProgressDialog(
 
                     Text(
                         text = "Importing Songs...",
-                        color = TextPrimary,
+                        color = appColors.onBackground,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -116,7 +116,7 @@ fun ImportProgressDialog(
                             .height(8.dp)
                             .clip(RoundedCornerShape(4.dp)),
                         color = appColors.primaryAccent,
-                        trackColor = Color(0xFF2C2C2C)
+                        trackColor = if (appColors.isLight) appColors.surfaceHighest else Color(0xFF2C2C2C)
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -127,12 +127,12 @@ fun ImportProgressDialog(
                     ) {
                         Text(
                             text = "Processing ${state.currentCount} of ${state.totalSongs}",
-                            color = TextSecondary,
+                            color = appColors.onSurfaceVariant,
                             fontSize = 12.sp
                         )
                         Text(
                             text = "$percentText%",
-                            color = TextPrimary,
+                            color = appColors.onBackground,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -145,12 +145,12 @@ fun ImportProgressDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF1E1E1E))
+                                .background(if (appColors.isLight) appColors.surface else Color(0xFF1E1E1E))
                                 .padding(12.dp)
                         ) {
                             Text(
                                 text = state.currentSongTitle,
-                                color = TextPrimary,
+                                color = appColors.onBackground,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -161,7 +161,7 @@ fun ImportProgressDialog(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = state.currentSongArtist,
-                                    color = TextSecondary,
+                                    color = appColors.onSurfaceVariant,
                                     fontSize = 12.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -44,6 +45,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import com.snitrix.snitify.data.db.Playlist
 import com.snitrix.snitify.ui.theme.BackgroundBlack
 import com.snitrix.snitify.ui.theme.GlassBorder
@@ -85,8 +87,9 @@ fun EditPlaylistBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = BackgroundBlack,
-        scrimColor = Color.Black.copy(alpha = 0.5f),
+        containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF181818),
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        scrimColor = Color.Black.copy(alpha = 0.55f),
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         dragHandle = {
             Box(
@@ -115,12 +118,12 @@ fun EditPlaylistBottomSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = onDismiss) {
-                    Text("Cancel", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Cancel", color = appColors.onBackground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
 
                 Text(
                     text = if (isCreateMode) "Create playlist" else "Name & details",
-                    color = TextPrimary,
+                    color = appColors.onBackground,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -152,7 +155,7 @@ fun EditPlaylistBottomSheet(
                 }
             }
 
-            // Main Details Row: Artwork Box on left, Name on right
+            // Main Details Row: Artwork Box on left, Name + Cover Actions on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -161,9 +164,13 @@ fun EditPlaylistBottomSheet(
                 Box(
                     modifier = Modifier
                         .size(116.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF242424))
-                        .border(1.dp, GlassBorder, RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (appColors.isLight) appColors.surface else Color(0xFF242424))
+                        .border(
+                            1.dp,
+                            if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.12f),
+                            RoundedCornerShape(16.dp)
+                        )
                         .clickable { imagePickerLauncher.launch("image/*") },
                     contentAlignment = Alignment.Center
                 ) {
@@ -174,7 +181,7 @@ fun EditPlaylistBottomSheet(
                     PlaylistCollageCover(
                         songs = songs,
                         logoPath = selectedLogoPath,
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                        modifier = Modifier.clip(RoundedCornerShape(16.dp))
                     )
 
                     // Edit Pencil Badge Overlay
@@ -182,9 +189,10 @@ fun EditPlaylistBottomSheet(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(6.dp)
-                            .size(26.dp)
+                            .size(28.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.65f)),
+                            .background(Color.Black.copy(alpha = 0.68f))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -198,28 +206,78 @@ fun EditPlaylistBottomSheet(
 
                 Spacer(modifier = Modifier.width(14.dp))
 
-                // Right side: Single Dark Text Field for Playlist Name
+                // Right side: Playlist Name Field + Cover Actions
                 Column(
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedTextField(
                         value = nameText,
                         onValueChange = { nameText = it },
-                        placeholder = { Text("Playlist name", color = TextSecondary, fontSize = 14.sp) },
+                        placeholder = { Text("Playlist name", color = appColors.onSurfaceVariant, fontSize = 14.sp) },
                         singleLine = true,
-                        shape = RoundedCornerShape(8.dp),
+                        trailingIcon = {
+                            if (nameText.isNotEmpty()) {
+                                IconButton(onClick = { nameText = "" }) {
+                                    Icon(
+                                        painter = painterResource(id = com.snitrix.snitify.R.drawable.ic_close),
+                                        contentDescription = "Clear name",
+                                        tint = appColors.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color(0xFF282828),
-                            unfocusedContainerColor = Color(0xFF242424),
+                            focusedContainerColor = if (appColors.isLight) appColors.surface else Color(0xFF282828),
+                            unfocusedContainerColor = if (appColors.isLight) appColors.surfaceLow else Color(0xFF242424),
                             focusedBorderColor = appColors.primaryAccent,
-                            unfocusedBorderColor = Color.Transparent,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary
+                            unfocusedBorderColor = if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.08f),
+                            focusedTextColor = appColors.onBackground,
+                            unfocusedTextColor = appColors.onBackground,
+                            cursorColor = appColors.primaryAccent
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
+                            .height(54.dp)
                     )
+
+                    if (!selectedLogoPath.isNullOrBlank()) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (appColors.isLight) appColors.surface else Color.White.copy(alpha = 0.09f))
+                                .border(
+                                    1.dp,
+                                    if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.1f),
+                                    RoundedCornerShape(16.dp)
+                                )
+                                .clickable { selectedLogoPath = null }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = com.snitrix.snitify.R.drawable.encore_icon_refresh_24),
+                                contentDescription = "Reset to default thumbnail",
+                                tint = appColors.onBackground,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "Reset to default cover",
+                                color = appColors.onBackground,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "Tap cover to choose a custom photo",
+                            color = appColors.onSurfaceVariant,
+                            fontSize = 12.sp
+                        )
+                    }
                 }
             }
 
@@ -241,13 +299,13 @@ fun EditPlaylistBottomSheet(
                     Icon(
                         imageVector = Icons.Outlined.Delete,
                         contentDescription = null,
-                        tint = TextPrimary,
+                        tint = appColors.onBackground,
                         modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.width(18.dp))
                     Text(
                         text = "Delete playlist",
-                        color = TextPrimary,
+                        color = appColors.onBackground,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium
                     )

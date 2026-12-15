@@ -276,10 +276,12 @@ fun SpotifyArtistPickerBottomSheet(
         }
     }
 
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = DarkBackground,
+        containerColor = if (appColors.isLight) appColors.surfaceLowest else DarkBackground,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         dragHandle = {
             Box(
@@ -312,14 +314,14 @@ fun SpotifyArtistPickerBottomSheet(
                 ) {
                     Text(
                         text = "Add or remove artists",
-                        color = Color.White,
+                        color = appColors.onBackground,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
 
                     Text(
                         text = "${selectedArtists.size} selected",
-                        color = Color(0xFFA7A7A7),
+                        color = appColors.onSurfaceVariant,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -406,14 +408,14 @@ fun SpotifyArtistPickerBottomSheet(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(if (isSelected) SpotifyGreen else Color(0xFF282828))
+                                    .background(if (isSelected) appColors.primaryAccent else appColors.surface)
                                     .clickable { selectedFilterChip = chip }
                                     .padding(horizontal = 14.dp, vertical = 6.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = chip,
-                                    color = if (isSelected) Color.Black else Color.White,
+                                    color = if (isSelected) Color.White else appColors.onBackground,
                                     fontSize = 12.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                 )

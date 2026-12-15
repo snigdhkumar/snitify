@@ -82,10 +82,12 @@ fun SpotifyLanguagePickerBottomSheet(
         }
     }
 
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = DarkBackground,
+        containerColor = if (appColors.isLight) appColors.surfaceLowest else DarkBackground,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         dragHandle = {
             Box(
@@ -118,14 +120,14 @@ fun SpotifyLanguagePickerBottomSheet(
                 ) {
                     Text(
                         text = "Choose languages",
-                        color = Color.White,
+                        color = appColors.onBackground,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
 
                     Text(
                         text = "${selectedLanguages.size} selected",
-                        color = Color(0xFFA7A7A7),
+                        color = appColors.onSurfaceVariant,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )

@@ -41,6 +41,7 @@ fun SpotifySlider(
     onValueChangeFinished: (() -> Unit)? = null,
     activeColor: Color = DefaultActiveColor,
     inactiveColor: Color = DefaultInactiveColor,
+    thumbColor: Color = ThumbWhite,
     trackHeight: Dp = 6.5.dp,
     thumbWidth: Dp = 4.5.dp,
     thumbHeight: Dp = 25.dp
@@ -135,7 +136,7 @@ fun SpotifySlider(
             val thumbTop = centerY - (thumbHeightPx / 2f)
 
             drawRoundRect(
-                color = ThumbWhite,
+                color = thumbColor,
                 topLeft = Offset(x = thumbLeft, y = thumbTop),
                 size = Size(width = thumbWidthPx, height = thumbHeightPx),
                 cornerRadius = CornerRadius(thumbCornerRadiusPx, thumbCornerRadiusPx)

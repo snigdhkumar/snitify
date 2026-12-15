@@ -58,7 +58,7 @@ fun SortByBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = BackgroundBlack,
+        containerColor = if (appColors.isLight) appColors.surfaceLowest else BackgroundBlack,
         scrimColor = Color.Black.copy(alpha = 0.5f),
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         dragHandle = {
@@ -80,7 +80,7 @@ fun SortByBottomSheet(
         ) {
             Text(
                 text = "Sort by",
-                color = TextPrimary,
+                color = appColors.onBackground,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
@@ -103,7 +103,7 @@ fun SortByBottomSheet(
                 ) {
                     Text(
                         text = option.label,
-                        color = if (isSelected) appColors.primaryAccent else TextPrimary,
+                        color = if (isSelected) appColors.primaryAccent else appColors.onBackground,
                         fontSize = 16.sp,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                     )

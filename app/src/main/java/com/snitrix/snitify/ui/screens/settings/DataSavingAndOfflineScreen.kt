@@ -81,10 +81,11 @@ fun DataSavingAndOfflineScreen(
         calculateCacheSize()
     }
 
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF121212))
+            .background(appColors.background)
             .statusBarsPadding()
     ) {
         SpotifyTopBar(
@@ -139,16 +140,17 @@ fun DataSavingAndOfflineScreen(
     }
 
     if (showClearCacheDialog) {
+        val dialogColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
         AlertDialog(
             onDismissRequest = { showClearCacheDialog = false },
-            containerColor = Color(0xFF242424),
+            containerColor = if (dialogColors.isLight) dialogColors.surfaceLowest else Color(0xFF242424),
             title = {
-                Text("Clear audio cache?", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("Clear audio cache?", color = dialogColors.onBackground, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             },
             text = {
                 Text(
                     text = "This will clear temporarily cached audio streams ($cacheSizeText). Your downloaded songs will not be removed.",
-                    color = Color(0xFFA7A7A7),
+                    color = dialogColors.onSurfaceVariant,
                     fontSize = 14.sp
                 )
             },
@@ -177,12 +179,12 @@ fun DataSavingAndOfflineScreen(
                         }
                     }
                 ) {
-                    Text("Clear", color = Color(0xFF1DB954), fontWeight = FontWeight.Bold)
+                    Text("Clear", color = dialogColors.primaryAccent, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearCacheDialog = false }) {
-                    Text("Cancel", color = Color.White)
+                    Text("Cancel", color = dialogColors.onBackground)
                 }
             }
         )

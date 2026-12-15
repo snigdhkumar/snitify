@@ -89,6 +89,8 @@ import com.snitrix.snitify.data.model.Song
 import com.snitrix.snitify.playback.DownloadProgress
 import com.snitrix.snitify.playback.DownloadStatus
 import com.snitrix.snitify.ui.component.DownloadProgressWidget
+import com.snitrix.snitify.ui.component.BrowseCardIllustration
+import com.snitrix.snitify.ui.component.BrowseIllustrationType
 import com.snitrix.snitify.ui.component.RowVisualizer
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.rotate
@@ -224,7 +226,7 @@ fun SearchScreen(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_back),
                             contentDescription = "Back",
-                            tint = Color.White,
+                            tint = appColors.onBackground,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -239,7 +241,7 @@ fun SearchScreen(
 
                 Text(
                     text = "Search",
-                    color = Color.White,
+                    color = appColors.onBackground,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = CircularSp
@@ -264,20 +266,25 @@ fun SearchScreen(
                     },
                     singleLine = true,
                     textStyle = TextStyle(
-                        color = Color.White,
+                        color = appColors.onBackground,
                         fontSize = 15.sp,
                         fontFamily = CircularSp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false)
                     ),
-                    cursorBrush = SolidColor(SpotifyGreen),
+                    cursorBrush = SolidColor(appColors.primaryAccent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { onSearchTrigger(textFieldValue.text) }),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
                         .focusRequester(focusRequester)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(SpotifyCardGrey),
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E21))
+                        .border(
+                            1.dp,
+                            if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.10f),
+                            RoundedCornerShape(24.dp)
+                        ),
                     decorationBox = { innerTextField ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -288,7 +295,7 @@ fun SearchScreen(
                             Icon(
                                 painter = painterResource(id = R.drawable.encore_icon_search_24),
                                 contentDescription = null,
-                                tint = if (searchQuery.isNotEmpty()) Color.White else SpotifyTextSubdued,
+                                tint = if (searchQuery.isNotEmpty()) appColors.onBackground else appColors.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
@@ -299,7 +306,7 @@ fun SearchScreen(
                                             "Search Snitify to add..."
                                         else
                                             "What do you want to listen to?",
-                                        color = SpotifyTextSubdued,
+                                        color = appColors.onSurfaceVariant,
                                         fontSize = 15.sp,
                                         fontFamily = CircularSp
                                     )
@@ -310,7 +317,7 @@ fun SearchScreen(
                                 Icon(
                                     painter = painterResource(id = R.drawable.ic_close),
                                     contentDescription = "Clear",
-                                    tint = Color.White,
+                                    tint = appColors.onBackground,
                                     modifier = Modifier
                                         .size(18.dp)
                                         .clickable {
@@ -421,7 +428,7 @@ fun SearchScreen(
                                 item {
                                     Text(
                                         text = "Recent Searches",
-                                        color = Color.White,
+                                        color = appColors.onBackground,
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = CircularSp,
@@ -447,13 +454,13 @@ fun SearchScreen(
                                         Icon(
                                             painter = painterResource(id = R.drawable.history),
                                             contentDescription = null,
-                                            tint = SpotifyTextSubdued,
+                                            tint = appColors.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(14.dp))
                                         Text(
                                             text = query,
-                                            color = Color.White,
+                                            color = appColors.onBackground,
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.Medium,
                                             fontFamily = CircularSp,
@@ -464,7 +471,7 @@ fun SearchScreen(
                                         Icon(
                                             painter = painterResource(id = R.drawable.ic_close),
                                             contentDescription = "Remove",
-                                            tint = SpotifyTextSubdued,
+                                            tint = appColors.onSurfaceVariant,
                                             modifier = Modifier
                                                 .size(18.dp)
                                                 .clickable { viewModel.removeSearchHistoryItem(query) }
@@ -480,7 +487,7 @@ fun SearchScreen(
                             item {
                                 Text(
                                     text = "Browse all",
-                                    color = Color.White,
+                                    color = appColors.onBackground,
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = CircularSp,
@@ -489,18 +496,18 @@ fun SearchScreen(
                             }
 
                             val categories = listOf(
-                                SpotifyBrowseCategory("Bollywood", Color(0xFFE13300), "Bollywood"),
-                                SpotifyBrowseCategory("Punjabi", Color(0xFF7358FF), "Punjabi"),
-                                SpotifyBrowseCategory("Pop", Color(0xFF1E3264), "Pop"),
-                                SpotifyBrowseCategory("Indie", Color(0xFF8D67AB), "Indian Indie"),
-                                SpotifyBrowseCategory("Romantic", Color(0xFFE91429), "Romantic Songs"),
-                                SpotifyBrowseCategory("Party", Color(0xFFBA5D07), "Party Dance"),
-                                SpotifyBrowseCategory("Chill", Color(0xFF503750), "Lo-Fi Chill"),
-                                SpotifyBrowseCategory("Rock", Color(0xFFE8115B), "Rock"),
-                                SpotifyBrowseCategory("Hip-Hop", Color(0xFFBC5900), "Hip Hop"),
-                                SpotifyBrowseCategory("Devotional", Color(0xFF537AA1), "Bhakti"),
-                                SpotifyBrowseCategory("Tamil", Color(0xFF148A08), "Tamil"),
-                                SpotifyBrowseCategory("Telugu", Color(0xFFD84000), "Telugu")
+                                SpotifyBrowseCategory("Bollywood", Color(0xFF58B947), Color(0xFF014500), "Bollywood", BrowseIllustrationType.VINYL_RECORD),
+                                SpotifyBrowseCategory("Punjabi", Color(0xFFFE6A28), Color(0xFF5B1C00), "Punjabi", BrowseIllustrationType.DISCO_STAR),
+                                SpotifyBrowseCategory("Pop", Color(0xFFEEDBFF), Color(0xFF2A0054), "Pop", BrowseIllustrationType.HEADPHONES),
+                                SpotifyBrowseCategory("Indie", Color(0xFFFFE241), Color(0xFF211B00), "Indian Indie", BrowseIllustrationType.GUITAR_PICK),
+                                SpotifyBrowseCategory("Romantic", Color(0xFF4CA9FF), Color(0xFF003C67), "Romantic Songs", BrowseIllustrationType.HEART_NOTES),
+                                SpotifyBrowseCategory("Party", Color(0xFFFE6A28), Color(0xFF5B1C00), "Party Dance", BrowseIllustrationType.SOUND_WAVES),
+                                SpotifyBrowseCategory("Chill", Color(0xFFEEDBFF), Color(0xFF2A0054), "Lo-Fi Chill", BrowseIllustrationType.LOFI_MOON),
+                                SpotifyBrowseCategory("Rock", Color(0xFF58B947), Color(0xFF014500), "Rock", BrowseIllustrationType.CASSETTE),
+                                SpotifyBrowseCategory("Hip-Hop", Color(0xFFFFE241), Color(0xFF211B00), "Hip Hop", BrowseIllustrationType.MICROPHONE),
+                                SpotifyBrowseCategory("Devotional", Color(0xFF4CA9FF), Color(0xFF003C67), "Bhakti", BrowseIllustrationType.LOTUS_BELL),
+                                SpotifyBrowseCategory("Tamil", Color(0xFF58B947), Color(0xFF014500), "Tamil", BrowseIllustrationType.SYNTH_GRID),
+                                SpotifyBrowseCategory("Telugu", Color(0xFFFE6A28), Color(0xFF5B1C00), "Telugu", BrowseIllustrationType.SUNBURST)
                             )
 
                             items(categories.chunked(2)) { rowCards ->
@@ -710,10 +717,11 @@ private fun SearchResultRow(
         Spacer(modifier = Modifier.width(12.dp))
 
         // Song Details Title & Artist
+        val rowColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = song.title,
-                color = if (isCurrentTrack) SpotifyGreen else Color.White,
+                color = if (isCurrentTrack) rowColors.primaryAccent else rowColors.onBackground,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = CircularSp,
@@ -724,7 +732,7 @@ private fun SearchResultRow(
             if (dlProgress != null && (dlProgress.status == DownloadStatus.DOWNLOADING || dlProgress.status == DownloadStatus.PENDING)) {
                 Text(
                     text = "Downloading... ${dlProgress.percent}%",
-                    color = SpotifyGreen,
+                    color = rowColors.primaryAccent,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     fontFamily = CircularSp,
@@ -734,7 +742,7 @@ private fun SearchResultRow(
             } else {
                 Text(
                     text = song.artist,
-                    color = SpotifyTextSubdued,
+                    color = rowColors.onSurfaceVariant,
                     fontSize = 13.sp,
                     fontFamily = CircularSp,
                     maxLines = 1,
@@ -744,7 +752,7 @@ private fun SearchResultRow(
         }
 
         if (isCurrentTrack && (dlProgress == null || (dlProgress.status != DownloadStatus.DOWNLOADING && dlProgress.status != DownloadStatus.PENDING))) {
-            RowVisualizer(isPlaying = isPlaying, color = SpotifyGreen)
+            RowVisualizer(isPlaying = isPlaying, color = rowColors.primaryAccent)
             Spacer(modifier = Modifier.width(8.dp))
         }
 
@@ -753,7 +761,7 @@ private fun SearchResultRow(
             Icon(
                 painter = painterResource(id = R.drawable.encore_icon_more_android_24),
                 contentDescription = "Options",
-                tint = SpotifyTextSubdued,
+                tint = rowColors.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -763,7 +771,9 @@ private fun SearchResultRow(
 data class SpotifyBrowseCategory(
     val name: String,
     val color: Color,
-    val query: String
+    val contentColor: Color,
+    val query: String,
+    val illustration: BrowseIllustrationType
 )
 
 @Composable
@@ -774,42 +784,33 @@ fun SpotifyBrowseCard(
 ) {
     Box(
         modifier = modifier
-            .height(96.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .height(112.dp)
+            .clip(RoundedCornerShape(16.dp))
             .background(category.color)
             .clickable(onClick = onClick)
-            .padding(12.dp)
+            .padding(14.dp)
     ) {
         Text(
             text = category.name,
-            color = Color.White,
-            fontSize = 16.sp,
+            color = category.contentColor,
+            fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = CircularSp,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .fillMaxWidth(0.65f),
+                .fillMaxWidth(0.68f),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        // Decorative angled badge in bottom right
-        Box(
+        BrowseCardIllustration(
+            type = category.illustration,
+            accentColor = category.contentColor,
+            containerTint = category.color,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .offset(x = 12.dp, y = 10.dp)
-                .rotate(25f)
-                .size(54.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(Color.White.copy(alpha = 0.2f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(id = R.drawable.encore_icon_search_24),
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.6f),
-                modifier = Modifier.size(24.dp)
-            )
-        }
+                .offset(x = 8.dp, y = 8.dp)
+                .rotate(12f)
+        )
     }
 }
 

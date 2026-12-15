@@ -48,7 +48,7 @@ fun OnboardingScreen(
         },
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0B0B0B)),
+            .background(com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.background),
         label = "onboarding_step_transition"
     ) { step ->
         when (step) {

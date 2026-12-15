@@ -138,10 +138,12 @@ fun ArtistStep(
         list.distinctBy { it.name.lowercase().trim() }
     }
 
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkBackground)
+            .background(appColors.background)
     ) {
         Column(
             modifier = Modifier
@@ -156,7 +158,7 @@ fun ArtistStep(
             ) {
                 Text(
                     text = "Choose 3 or more\nartists you like.",
-                    color = Color.White,
+                    color = appColors.onBackground,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Bold,
                     lineHeight = 34.sp,
@@ -167,7 +169,7 @@ fun ArtistStep(
 
                 Text(
                     text = "Skip",
-                    color = Color(0xFFA7A7A7),
+                    color = appColors.onSurfaceVariant,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
@@ -186,8 +188,13 @@ fun ArtistStep(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
                     .height(48.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.White)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (appColors.isLight) appColors.surfaceLowest else Color.White)
+                    .border(
+                        1.dp,
+                        if (appColors.isLight) appColors.divider else Color.Transparent,
+                        RoundedCornerShape(12.dp)
+                    )
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
@@ -262,10 +269,10 @@ fun ArtistStep(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(if (isSelected) SpotifyGreen else Color(0xFF282828))
+                                .background(if (isSelected) appColors.primaryAccent else appColors.surface)
                                 .border(
                                     width = 1.dp,
-                                    color = if (isSelected) SpotifyGreen else Color(0x33FFFFFF),
+                                    color = if (isSelected) appColors.primaryAccent else appColors.divider,
                                     shape = RoundedCornerShape(20.dp)
                                 )
                                 .clickable {
@@ -279,7 +286,7 @@ fun ArtistStep(
                         ) {
                             Text(
                                 text = filter,
-                                color = Color.White,
+                                color = if (isSelected) Color.White else appColors.onBackground,
                                 fontSize = 14.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             )
@@ -380,8 +387,8 @@ fun ArtistStep(
                         brush = Brush.verticalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                DarkBackground.copy(alpha = 0.88f),
-                                DarkBackground
+                                appColors.background.copy(alpha = 0.88f),
+                                appColors.background
                             )
                         )
                     )
@@ -394,7 +401,7 @@ fun ArtistStep(
                 ) {
                     Text(
                         text = "${selectedArtists.size} SELECTED",
-                        color = Color.White,
+                        color = appColors.onBackground,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.4.sp,
@@ -404,8 +411,8 @@ fun ArtistStep(
                     Button(
                         onClick = onContinueClick,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White,
-                            contentColor = Color.Black
+                            containerColor = if (appColors.isLight) appColors.primaryAccent else Color.White,
+                            contentColor = if (appColors.isLight) Color.White else Color.Black
                         ),
                         shape = RoundedCornerShape(32.dp),
                         modifier = Modifier
@@ -416,7 +423,7 @@ fun ArtistStep(
                             text = "Done",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.Black
+                            color = if (appColors.isLight) Color.White else Color.Black
                         )
                     }
                 }

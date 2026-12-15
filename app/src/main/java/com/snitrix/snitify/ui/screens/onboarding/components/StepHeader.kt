@@ -31,6 +31,7 @@ fun StepHeader(
     onSkipClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -51,7 +52,7 @@ fun StepHeader(
                 Icon(
                     painter = painterResource(id = R.drawable.ic_back),
                     contentDescription = "Back",
-                    tint = Color.White,
+                    tint = appColors.onBackground,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -60,7 +61,7 @@ fun StepHeader(
 
             Text(
                 text = "Step $currentStep of $totalSteps",
-                color = Color(0xFFA7A7A7),
+                color = appColors.onSurfaceVariant,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium
             )
@@ -70,7 +71,7 @@ fun StepHeader(
             if (onSkipClick != null) {
                 Text(
                     text = "Skip",
-                    color = Color(0xFFA7A7A7),
+                    color = appColors.onSurfaceVariant,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier

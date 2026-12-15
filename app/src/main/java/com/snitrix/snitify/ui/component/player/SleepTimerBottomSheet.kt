@@ -74,10 +74,14 @@ fun SleepTimerBottomSheet(
         mutableFloatStateOf(sleepTimerMinutes?.toFloat()?.coerceIn(1f, 120f) ?: 45f)
     }
 
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
+    val sheetBg = if (appColors.isLight) appColors.surfaceLowest else SheetDark
+    val textPrimary = appColors.onBackground
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = SheetDark,
+        containerColor = sheetBg,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         dragHandle = {
@@ -106,7 +110,7 @@ fun SleepTimerBottomSheet(
                 ) {
                     Text(
                         text = "Sleep Timer",
-                        color = Color.White,
+                        color = textPrimary,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(bottom = 8.dp)
@@ -132,7 +136,7 @@ fun SleepTimerBottomSheet(
                                 append(timeFormatted)
                             }
                         },
-                        color = Color.White,
+                        color = textPrimary,
                         fontSize = 16.sp,
                         modifier = Modifier.padding(vertical = 12.dp)
                     )
@@ -215,7 +219,7 @@ fun SleepTimerBottomSheet(
                 ) {
                     Text(
                         text = "Sleep timer",
-                        color = Color.White,
+                        color = textPrimary,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(bottom = 16.dp)
@@ -237,7 +241,7 @@ fun SleepTimerBottomSheet(
                     ) {
                         Text(
                             text = "10 minutes",
-                            color = if (is10Selected) SpotifyGreen else Color.White,
+                            color = if (is10Selected) appColors.primaryAccent else textPrimary,
                             fontSize = 16.sp,
                             fontWeight = if (is10Selected) FontWeight.Bold else FontWeight.Medium,
                             modifier = Modifier.weight(1f)
@@ -268,7 +272,7 @@ fun SleepTimerBottomSheet(
                     ) {
                         Text(
                             text = "30 minutes",
-                            color = if (is30Selected) SpotifyGreen else Color.White,
+                            color = if (is30Selected) appColors.primaryAccent else textPrimary,
                             fontSize = 16.sp,
                             fontWeight = if (is30Selected) FontWeight.Bold else FontWeight.Medium,
                             modifier = Modifier.weight(1f)
@@ -302,7 +306,7 @@ fun SleepTimerBottomSheet(
                     ) {
                         Text(
                             text = "End of track",
-                            color = if (isEndOfTrack) SpotifyGreen else Color.White,
+                            color = if (isEndOfTrack) appColors.primaryAccent else textPrimary,
                             fontSize = 16.sp,
                             fontWeight = if (isEndOfTrack) FontWeight.Bold else FontWeight.Medium,
                             modifier = Modifier.weight(1f)
@@ -335,7 +339,7 @@ fun SleepTimerBottomSheet(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Custom",
-                                color = if (isCustomSelected) SpotifyGreen else Color.White,
+                                color = if (isCustomSelected) appColors.primaryAccent else textPrimary,
                                 fontSize = 16.sp,
                                 fontWeight = if (isCustomSelected) FontWeight.Bold else FontWeight.Medium
                             )

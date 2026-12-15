@@ -89,7 +89,7 @@ fun AboutScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF121212))
+            .background(com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.background)
             .statusBarsPadding()
     ) {
         // Spotify Top Bar with Back Arrow and Centered Title
@@ -189,14 +189,14 @@ fun AboutScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         text = "Snitify for Android",
-                        color = Color(0xFFA7A7A7),
+                        color = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.onSurfaceVariant,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • Snitify",
-                        color = Color(0xFF6A6A6A),
+                        color = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.onSurfaceVariant.copy(alpha = 0.7f),
                         fontSize = 11.sp
                     )
                 }
@@ -206,13 +206,14 @@ fun AboutScreen(
 
     // Third-party software dialog
     if (showLicensesDialog) {
+        val dialogColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
         AlertDialog(
             onDismissRequest = { showLicensesDialog = false },
-            containerColor = Color(0xFF242424),
+            containerColor = if (dialogColors.isLight) dialogColors.surfaceLowest else Color(0xFF242424),
             title = {
                 Text(
                     text = "Third-party software",
-                    color = Color.White,
+                    color = dialogColors.onBackground,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp
                 )
@@ -235,14 +236,14 @@ fun AboutScreen(
                             ) {
                                 Text(
                                     text = lib.name,
-                                    color = Color.White,
+                                    color = dialogColors.onBackground,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Text(
                                     text = lib.license,
-                                    color = Color(0xFF1DB954),
+                                    color = dialogColors.primaryAccent,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -250,7 +251,7 @@ fun AboutScreen(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = lib.description,
-                                color = Color(0xFFA7A7A7),
+                                color = dialogColors.onSurfaceVariant,
                                 fontSize = 12.sp
                             )
                         }
@@ -259,7 +260,7 @@ fun AboutScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showLicensesDialog = false }) {
-                    Text("Close", color = Color(0xFF1DB954), fontWeight = FontWeight.Bold)
+                    Text("Close", color = dialogColors.primaryAccent, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -272,6 +273,7 @@ private fun SpotifyAboutRow(
     subtitle: String,
     onClick: () -> Unit
 ) {
+    val rowColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -280,7 +282,7 @@ private fun SpotifyAboutRow(
     ) {
         Text(
             text = title,
-            color = Color.White,
+            color = rowColors.onBackground,
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
             fontFamily = CircularSp
@@ -288,7 +290,7 @@ private fun SpotifyAboutRow(
         Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = subtitle,
-            color = Color(0xFFA7A7A7),
+            color = rowColors.onSurfaceVariant,
             fontSize = 13.sp,
             fontWeight = FontWeight.Normal,
             fontFamily = CircularSp

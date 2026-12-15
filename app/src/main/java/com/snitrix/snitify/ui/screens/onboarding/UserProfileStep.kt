@@ -91,10 +91,11 @@ fun UserProfileStep(
 
     val isNextEnabled = displayName.trim().isNotEmpty()
 
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkBackground)
+            .background(appColors.background)
     ) {
         Column(
             modifier = Modifier
@@ -119,7 +120,7 @@ fun UserProfileStep(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_back),
                         contentDescription = "Back",
-                        tint = Color.White,
+                        tint = appColors.onBackground,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -136,7 +137,7 @@ fun UserProfileStep(
                 // ── Headline & Subtitle ────────────────────────────────
                 Text(
                     text = "What’s your name?",
-                    color = Color.White,
+                    color = appColors.onBackground,
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.fillMaxWidth()
@@ -146,7 +147,7 @@ fun UserProfileStep(
 
                 Text(
                     text = "This appears on your Snitify profile.",
-                    color = Color(0xFFB3B3B3),
+                    color = appColors.onSurfaceVariant,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Normal,
                     modifier = Modifier.fillMaxWidth()
@@ -171,7 +172,7 @@ fun UserProfileStep(
                         modifier = Modifier
                             .size(120.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF242424)),
+                            .background(appColors.surface),
                         contentAlignment = Alignment.Center
                     ) {
                         if (avatarModel != null) {
@@ -200,13 +201,13 @@ fun UserProfileStep(
                             .align(Alignment.BottomEnd)
                             .offset(x = 2.dp, y = 2.dp)
                             .clip(CircleShape)
-                            .background(Color.White),
+                            .background(if (appColors.isLight) appColors.primaryAccent else Color.White),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.encore_icon_edit_24),
                             contentDescription = "Edit Profile Picture",
-                            tint = Color.Black,
+                            tint = if (appColors.isLight) Color.White else Color.Black,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -216,7 +217,7 @@ fun UserProfileStep(
 
                 Text(
                     text = if (selectedImageUri != null || savedAvatarPath != null) "Change photo" else "Choose photo",
-                    color = Color(0xFFB3B3B3),
+                    color = appColors.onSurfaceVariant,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable { photoPickerLauncher.launch("image/*") }
@@ -229,8 +230,8 @@ fun UserProfileStep(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF242424))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (appColors.isLight) appColors.surfaceLowest else Color(0xFF242424))
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
@@ -242,7 +243,7 @@ fun UserProfileStep(
                             if (displayName.isEmpty()) {
                                 Text(
                                     text = "Enter your name",
-                                    color = Color(0xFF757575),
+                                    color = appColors.onSurfaceVariant.copy(alpha = 0.7f),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -253,11 +254,11 @@ fun UserProfileStep(
                                 onValueChange = { displayName = it },
                                 singleLine = true,
                                 textStyle = TextStyle(
-                                    color = Color.White,
+                                    color = appColors.onBackground,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.SemiBold
                                 ),
-                                cursorBrush = SolidColor(SpotifyGreen),
+                                cursorBrush = SolidColor(appColors.primaryAccent),
                                 keyboardOptions = KeyboardOptions(
                                     capitalization = KeyboardCapitalization.Words,
                                     imeAction = ImeAction.Done
@@ -307,10 +308,10 @@ fun UserProfileStep(
                     },
                     enabled = isNextEnabled,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        disabledContainerColor = Color(0xFF282828),
-                        contentColor = Color.Black,
-                        disabledContentColor = Color(0xFF727272)
+                        containerColor = if (appColors.isLight) appColors.primaryAccent else Color.White,
+                        disabledContainerColor = appColors.surface,
+                        contentColor = if (appColors.isLight) Color.White else Color.Black,
+                        disabledContentColor = appColors.onSurfaceVariant.copy(alpha = 0.5f)
                     ),
                     shape = RoundedCornerShape(32.dp),
                     modifier = Modifier

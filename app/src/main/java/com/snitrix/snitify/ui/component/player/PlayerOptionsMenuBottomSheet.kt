@@ -29,9 +29,13 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -120,10 +124,17 @@ fun PlayerOptionsMenuBottomSheet(
         colors = listOf(Color(0xFF450AF5), Color(0xFF8E44AD), Color(0xFFC39BD3))
     )
 
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
+    val sheetBg = if (appColors.isLight) appColors.surfaceLowest else SheetDark
+    val dialogBg = if (appColors.isLight) appColors.surfaceLowest else DialogDark
+    val dividerColor = if (appColors.isLight) appColors.divider else DividerLine
+    val textPrimary = appColors.onBackground
+    val textSecondary = if (appColors.isLight) appColors.onSurfaceVariant else TextSubtle
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = SheetDark,
+        containerColor = sheetBg,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         dragHandle = {
@@ -164,7 +175,7 @@ fun PlayerOptionsMenuBottomSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = song.title,
-                        color = Color.White,
+                        color = textPrimary,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -178,7 +189,7 @@ fun PlayerOptionsMenuBottomSheet(
                     }
                     Text(
                         text = subtitle,
-                        color = TextSubtle,
+                        color = textSecondary,
                         fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -186,19 +197,44 @@ fun PlayerOptionsMenuBottomSheet(
                 }
             }
 
-            HorizontalDivider(color = DividerLine, thickness = 0.8.dp)
+            HorizontalDivider(color = dividerColor, thickness = 0.8.dp)
             Spacer(modifier = Modifier.height(8.dp))
 
             // Option 1: Add to Liked Songs / Remove from Liked Songs
+            val likeHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+            val likeScope = rememberCoroutineScope()
+            val menuHeartScale = remember { androidx.compose.animation.core.Animatable(1f) }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .clickable {
+                        val willLike = !isLiked
+                        likeHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                         viewModel.toggleLike(song)
+                        likeScope.launch {
+                            menuHeartScale.snapTo(if (willLike) 0.8f else 0.76f)
+                            if (willLike) {
+                                menuHeartScale.animateTo(
+                                    1.34f,
+                                    animationSpec = androidx.compose.animation.core.spring(
+                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+                                    )
+                                )
+                            }
+                            menuHeartScale.animateTo(
+                                1f,
+                                animationSpec = androidx.compose.animation.core.spring(
+                                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+                                    stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+                                )
+                            )
+                        }
                         Toast.makeText(
                             context,
-                            if (!isLiked) "Added to Liked Songs" else "Removed from Liked Songs",
+                            if (willLike) "Added to Liked Songs" else "Removed from Liked Songs",
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -216,7 +252,9 @@ fun PlayerOptionsMenuBottomSheet(
                         painter = painterResource(id = if (isLiked) R.drawable.encore_icon_heart_active_24 else R.drawable.encore_icon_heart_24),
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier
+                            .size(16.dp)
+                            .scale(menuHeartScale.value)
                     )
                 }
 
@@ -224,7 +262,7 @@ fun PlayerOptionsMenuBottomSheet(
 
                 Text(
                     text = if (isLiked) "Remove from Liked Songs" else "Add to Liked Songs",
-                    color = Color.White,
+                    color = textPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -246,7 +284,7 @@ fun PlayerOptionsMenuBottomSheet(
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_minus_circle_24),
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = textPrimary,
                         modifier = Modifier.size(24.dp)
                     )
 
@@ -254,7 +292,7 @@ fun PlayerOptionsMenuBottomSheet(
 
                     Text(
                         text = "Remove from playlist",
-                        color = Color.White,
+                        color = textPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -281,7 +319,7 @@ fun PlayerOptionsMenuBottomSheet(
                         Icon(
                             painter = painterResource(id = R.drawable.encore_icon_plus_24),
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = textPrimary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -290,7 +328,7 @@ fun PlayerOptionsMenuBottomSheet(
 
                     Text(
                         text = "Add to playlist",
-                        color = Color.White,
+                        color = textPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -313,7 +351,7 @@ fun PlayerOptionsMenuBottomSheet(
                 Icon(
                     painter = painterResource(id = R.drawable.encore_icon_add_to_queue_24),
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = textPrimary,
                     modifier = Modifier.size(24.dp)
                 )
 
@@ -321,7 +359,7 @@ fun PlayerOptionsMenuBottomSheet(
 
                 Text(
                     text = "Add to queue",
-                    color = Color.White,
+                    color = textPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -351,7 +389,7 @@ fun PlayerOptionsMenuBottomSheet(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_download),
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = textPrimary,
                         modifier = Modifier.size(24.dp)
                     )
 
@@ -359,7 +397,7 @@ fun PlayerOptionsMenuBottomSheet(
 
                     Text(
                         text = "Save to device",
-                        color = Color.White,
+                        color = textPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -410,7 +448,7 @@ fun PlayerOptionsMenuBottomSheet(
                     Icon(
                         painter = painterResource(id = downloadIcon),
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = textPrimary,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -426,7 +464,7 @@ fun PlayerOptionsMenuBottomSheet(
 
                 val downloadColor = when {
                     isDownloading -> SpotifyGreen
-                    else -> Color.White
+                    else -> textPrimary
                 }
 
                 Text(
@@ -459,7 +497,7 @@ fun PlayerOptionsMenuBottomSheet(
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_lyrics_24),
                         contentDescription = null,
-                        tint = if (lyricsEnabled) SpotifyGreen else Color.White,
+                        tint = if (lyricsEnabled) SpotifyGreen else textPrimary,
                         modifier = Modifier.size(24.dp)
                     )
 
@@ -468,7 +506,7 @@ fun PlayerOptionsMenuBottomSheet(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (lyricsEnabled) "Lyrics off" else "Lyrics on",
-                            color = Color.White,
+                            color = textPrimary,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -497,7 +535,7 @@ fun PlayerOptionsMenuBottomSheet(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_timer),
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = textPrimary,
                         modifier = Modifier.size(24.dp)
                     )
 
@@ -505,7 +543,7 @@ fun PlayerOptionsMenuBottomSheet(
 
                     Text(
                         text = "Sleep timer",
-                        color = Color.White,
+                        color = textPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -528,7 +566,7 @@ fun PlayerOptionsMenuBottomSheet(
                     Icon(
                         painter = painterResource(id = customActionIcon ?: R.drawable.encore_icon_hidden_24),
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = textPrimary,
                         modifier = Modifier.size(24.dp)
                     )
 
@@ -536,7 +574,7 @@ fun PlayerOptionsMenuBottomSheet(
 
                     Text(
                         text = customActionTitle,
-                        color = Color.White,
+                        color = textPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -549,9 +587,9 @@ fun PlayerOptionsMenuBottomSheet(
     if (showDeleteConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
-            containerColor = DialogDark,
-            titleContentColor = Color.White,
-            textContentColor = TextSubtle,
+            containerColor = dialogBg,
+            titleContentColor = textPrimary,
+            textContentColor = textSecondary,
             shape = RoundedCornerShape(16.dp),
             title = {
                 Text(
@@ -605,9 +643,9 @@ fun PlayerOptionsMenuBottomSheet(
     if (showDeleteLocalSongConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteLocalSongConfirmDialog = false },
-            containerColor = DialogDark,
-            titleContentColor = Color.White,
-            textContentColor = TextSubtle,
+            containerColor = dialogBg,
+            titleContentColor = textPrimary,
+            textContentColor = textSecondary,
             shape = RoundedCornerShape(16.dp),
             title = {
                 Text(

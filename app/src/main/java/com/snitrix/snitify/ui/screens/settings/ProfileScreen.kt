@@ -89,10 +89,11 @@ fun ProfileScreen(
         }
     }
 
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF121212))
+            .background(appColors.background)
             .statusBarsPadding()
     ) {
         // Top App Bar
@@ -113,7 +114,7 @@ fun ProfileScreen(
                 Icon(
                     painter = painterResource(id = R.drawable.encore_icon_arrow_left_24),
                     contentDescription = "Back",
-                    tint = Color.White,
+                    tint = appColors.onBackground,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -122,7 +123,7 @@ fun ProfileScreen(
 
             Text(
                 text = "Profile",
-                color = Color.White,
+                color = appColors.onBackground,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
@@ -138,7 +139,7 @@ fun ProfileScreen(
                 Icon(
                     painter = painterResource(id = R.drawable.encore_icon_edit_24),
                     contentDescription = "Edit Profile",
-                    tint = Color.White,
+                    tint = appColors.onBackground,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -167,7 +168,7 @@ fun ProfileScreen(
                             modifier = Modifier
                                 .size(120.dp)
                                 .clip(CircleShape)
-                                .border(2.dp, Color(0xFF282828), CircleShape)
+                                .border(2.dp, appColors.divider, CircleShape)
                         )
                     } else {
                         // Spotify Default User Initial / Icon Circle
@@ -175,14 +176,14 @@ fun ProfileScreen(
                             modifier = Modifier
                                 .size(120.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF282828)),
+                                .background(appColors.surface),
                             contentAlignment = Alignment.Center
                         ) {
                             val initial = displayName.trim().firstOrNull()?.uppercaseChar()
                             if (initial != null && initial.isLetterOrDigit()) {
                                 Text(
                                     text = initial.toString(),
-                                    color = Color.White,
+                                    color = appColors.onBackground,
                                     fontSize = 44.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -190,7 +191,7 @@ fun ProfileScreen(
                                 Icon(
                                     painter = painterResource(id = R.drawable.encore_icon_user_24),
                                     contentDescription = "Profile",
-                                    tint = Color(0xFFA7A7A7),
+                                    tint = appColors.onSurfaceVariant,
                                     modifier = Modifier.size(54.dp)
                                 )
                             }
@@ -202,8 +203,8 @@ fun ProfileScreen(
                         modifier = Modifier
                             .size(34.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF1DB954))
-                            .border(2.dp, Color(0xFF121212), CircleShape),
+                            .background(appColors.primaryAccent)
+                            .border(2.dp, appColors.background, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -220,7 +221,7 @@ fun ProfileScreen(
                 // Display Name
                 Text(
                     text = displayName,
-                    color = Color.White,
+                    color = appColors.onBackground,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
@@ -233,7 +234,7 @@ fun ProfileScreen(
                 // Bio / Tagline
                 Text(
                     text = bio,
-                    color = Color(0xFFA7A7A7),
+                    color = appColors.onSurfaceVariant,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Normal,
                     textAlign = TextAlign.Center
@@ -245,10 +246,10 @@ fun ProfileScreen(
                 OutlinedButton(
                     onClick = { showEditDialog = true },
                     shape = CircleShape,
-                    border = BorderStroke(1.dp, Color(0xFF727272)),
+                    border = BorderStroke(1.dp, appColors.onSurfaceVariant.copy(alpha = 0.5f)),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = Color.Transparent,
-                        contentColor = Color.White
+                        contentColor = appColors.onBackground
                     ),
                     modifier = Modifier.height(38.dp)
                 ) {
@@ -266,8 +267,9 @@ fun ProfileScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF181818))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (appColors.isLight) appColors.surfaceLowest else appColors.surfaceLow)
+                        .border(1.dp, appColors.divider, RoundedCornerShape(16.dp))
                         .padding(vertical = 18.dp, horizontal = 12.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
@@ -281,7 +283,7 @@ fun ProfileScreen(
                         modifier = Modifier
                             .width(1.dp)
                             .height(32.dp)
-                            .background(Color(0xFF282828))
+                            .background(appColors.divider)
                     )
 
                     ProfileStatItem(
@@ -293,7 +295,7 @@ fun ProfileScreen(
                         modifier = Modifier
                             .width(1.dp)
                             .height(32.dp)
-                            .background(Color(0xFF282828))
+                            .background(appColors.divider)
                     )
 
                     ProfileStatItem(
@@ -335,19 +337,20 @@ private fun ProfileStatItem(
     count: Int,
     label: String
 ) {
+    val statColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = count.toString(),
-            color = Color.White,
+            color = statColors.onBackground,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = label,
-            color = Color(0xFFA7A7A7),
+            color = statColors.onSurfaceVariant,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.5.sp
@@ -367,14 +370,15 @@ private fun EditProfileDialog(
 ) {
     var nameText by remember { mutableStateOf(currentName) }
     var bioText by remember { mutableStateOf(currentBio) }
+    val dialogColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF242424),
+        containerColor = if (dialogColors.isLight) dialogColors.surfaceLowest else Color(0xFF242424),
         title = {
             Text(
                 text = "Edit Profile",
-                color = Color.White,
+                color = dialogColors.onBackground,
                 fontWeight = FontWeight.Bold,
                 fontSize = 20.sp
             )
@@ -387,14 +391,14 @@ private fun EditProfileDialog(
                 OutlinedTextField(
                     value = nameText,
                     onValueChange = { nameText = it },
-                    label = { Text("Display Name", color = Color(0xFFA7A7A7)) },
+                    label = { Text("Display Name", color = dialogColors.onSurfaceVariant) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedBorderColor = Color(0xFF1DB954),
-                        unfocusedBorderColor = Color(0xFF404040),
-                        cursorColor = Color(0xFF1DB954)
+                        focusedTextColor = dialogColors.onBackground,
+                        unfocusedTextColor = dialogColors.onBackground,
+                        focusedBorderColor = dialogColors.primaryAccent,
+                        unfocusedBorderColor = dialogColors.divider,
+                        cursorColor = dialogColors.primaryAccent
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -402,14 +406,14 @@ private fun EditProfileDialog(
                 OutlinedTextField(
                     value = bioText,
                     onValueChange = { bioText = it },
-                    label = { Text("Bio / Tagline", color = Color(0xFFA7A7A7)) },
+                    label = { Text("Bio / Tagline", color = dialogColors.onSurfaceVariant) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedBorderColor = Color(0xFF1DB954),
-                        unfocusedBorderColor = Color(0xFF404040),
-                        cursorColor = Color(0xFF1DB954)
+                        focusedTextColor = dialogColors.onBackground,
+                        unfocusedTextColor = dialogColors.onBackground,
+                        focusedBorderColor = dialogColors.primaryAccent,
+                        unfocusedBorderColor = dialogColors.divider,
+                        cursorColor = dialogColors.primaryAccent
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -453,7 +457,7 @@ private fun EditProfileDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
+                colors = ButtonDefaults.textButtonColors(contentColor = dialogColors.onBackground)
             ) {
                 Text("Cancel")
             }

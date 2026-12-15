@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.snitrix.snitify.R
 import com.snitrix.snitify.ui.theme.CircularSp
+import com.snitrix.snitify.ui.theme.LocalAppThemeColors
 
 /**
  * Spotify-styled top bar with back arrow, centered title, and search icon.
@@ -44,6 +45,7 @@ fun SpotifyTopBar(
     onSearchClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val appColors = LocalAppThemeColors.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -61,14 +63,14 @@ fun SpotifyTopBar(
             Icon(
                 painter = painterResource(id = R.drawable.encore_icon_arrow_left_24),
                 contentDescription = "Back",
-                tint = Color.White,
+                tint = appColors.onBackground,
                 modifier = Modifier.size(22.dp)
             )
         }
 
         Text(
             text = title,
-            color = Color.White,
+            color = appColors.onBackground,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = CircularSp,
@@ -87,7 +89,7 @@ fun SpotifyTopBar(
                 Icon(
                     painter = painterResource(id = R.drawable.encore_icon_search_24),
                     contentDescription = "Search",
-                    tint = Color.White,
+                    tint = appColors.onBackground,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -103,9 +105,10 @@ fun SpotifySectionHeader(
     title: String,
     modifier: Modifier = Modifier
 ) {
+    val appColors = LocalAppThemeColors.current
     Text(
         text = title,
-        color = Color.White,
+        color = appColors.onBackground,
         fontSize = 18.sp,
         fontWeight = FontWeight.Bold,
         fontFamily = CircularSp,
@@ -132,9 +135,10 @@ fun SpotifySwitch(
         label = "thumb_offset"
     )
 
-    val trackColor = if (checked) Color(0xFF1DB954) else Color(0xFF262626)
-    val thumbColor = if (checked) Color(0xFF121212) else Color(0xFFA7A7A7)
-    val borderColor = if (checked) Color(0xFF1DB954) else Color(0xFF535353)
+    val appColors = LocalAppThemeColors.current
+    val trackColor = if (checked) appColors.primaryAccent else if (appColors.isLight) appColors.surfaceHigh else Color(0xFF262626)
+    val thumbColor = if (checked) (if (appColors.isLight) Color.White else Color(0xFF121212)) else appColors.onSurfaceVariant
+    val borderColor = if (checked) appColors.primaryAccent else if (appColors.isLight) appColors.onSurfaceVariant.copy(alpha = 0.4f) else Color(0xFF535353)
 
     Box(
         modifier = modifier
@@ -181,9 +185,10 @@ fun SpotifySettingToggleRow(
         Column(
             modifier = Modifier.weight(1f)
         ) {
+            val appColors = LocalAppThemeColors.current
             Text(
                 text = title,
-                color = Color.White,
+                color = appColors.onBackground,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 fontFamily = CircularSp
@@ -192,7 +197,7 @@ fun SpotifySettingToggleRow(
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = subtitle,
-                    color = Color(0xFFA7A7A7),
+                    color = appColors.onSurfaceVariant,
                     fontSize = 13.sp,
                     lineHeight = 17.sp,
                     fontWeight = FontWeight.Normal,
@@ -231,9 +236,10 @@ fun SpotifySettingActionRow(
         Column(
             modifier = Modifier.weight(1f)
         ) {
+            val appColors = LocalAppThemeColors.current
             Text(
                 text = title,
-                color = Color.White,
+                color = appColors.onBackground,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 fontFamily = CircularSp
@@ -242,7 +248,7 @@ fun SpotifySettingActionRow(
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = subtitle,
-                    color = Color(0xFFA7A7A7),
+                    color = appColors.onSurfaceVariant,
                     fontSize = 13.sp,
                     lineHeight = 17.sp,
                     fontWeight = FontWeight.Normal,
@@ -252,10 +258,11 @@ fun SpotifySettingActionRow(
         }
 
         if (!trailingText.isNullOrEmpty()) {
+            val trailColors = LocalAppThemeColors.current
             Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = trailingText,
-                color = Color(0xFFA7A7A7),
+                color = trailColors.onSurfaceVariant,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 fontFamily = CircularSp

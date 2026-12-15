@@ -156,7 +156,7 @@ fun AppUpdateStep(
                 Icon(
                     painter = painterResource(id = R.drawable.encore_icon_arrow_left_24),
                     contentDescription = "Back",
-                    tint = Color.White,
+                    tint = appColors.onBackground,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -165,7 +165,7 @@ fun AppUpdateStep(
 
             Text(
                 text = "App Updates",
-                color = Color.White,
+                color = appColors.onBackground,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             )

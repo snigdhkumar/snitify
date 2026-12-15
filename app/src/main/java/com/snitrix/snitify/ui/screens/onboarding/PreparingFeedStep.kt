@@ -59,10 +59,11 @@ fun PreparingFeedStep(
         onFinishOnboarding()
     }
 
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkBackground)
+            .background(appColors.background)
             .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -89,8 +90,8 @@ fun PreparingFeedStep(
                             .offset(x = stepSize * index)
                             .size(avatarSize)
                             .clip(CircleShape)
-                            .border(3.dp, DarkBackground, CircleShape)
-                            .background(Color(0xFF282828)),
+                            .border(3.dp, appColors.background, CircleShape)
+                            .background(appColors.surface),
                         contentAlignment = Alignment.Center
                     ) {
                         if (!thumbUrl.isNullOrEmpty()) {
@@ -103,7 +104,7 @@ fun PreparingFeedStep(
                         } else {
                             Text(
                                 text = artistName.firstOrNull()?.uppercase() ?: "?",
-                                color = Color.White,
+                                color = appColors.onBackground,
                                 fontSize = 24.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -117,13 +118,13 @@ fun PreparingFeedStep(
                             .offset(x = stepSize * displayArtists.size)
                             .size(avatarSize)
                             .clip(CircleShape)
-                            .border(3.dp, DarkBackground, CircleShape)
-                            .background(Color(0xFF333333)),
+                            .border(3.dp, appColors.background, CircleShape)
+                            .background(appColors.surfaceHigh),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "+$extraCount",
-                            color = Color.White,
+                            color = appColors.onBackground,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -137,7 +138,7 @@ fun PreparingFeedStep(
         // Spotify "Great picks!" title
         Text(
             text = "Great picks!",
-            color = Color.White,
+            color = appColors.onBackground,
             fontSize = 30.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center

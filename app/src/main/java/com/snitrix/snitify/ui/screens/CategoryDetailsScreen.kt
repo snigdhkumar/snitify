@@ -349,16 +349,6 @@ fun CategoryDetailsScreen(
         }
     }
 
-    val topGradient = Brush.verticalGradient(
-        colors = when (categoryType) {
-            CategoryType.FAVORITES -> listOf(SpotifyLikedPurpleTop.copy(alpha = 0.85f), SpotifyLikedPurpleBottom.copy(alpha = 0.35f), SpotifyBlack)
-            CategoryType.DOWNLOADS -> listOf(Color(0xFF0F5A38).copy(alpha = 0.8f), Color(0xFF072919).copy(alpha = 0.4f), SpotifyBlack)
-            CategoryType.LOCAL_FILES -> listOf(SpotifyLocalGoldTop.copy(alpha = 0.85f), SpotifyLocalGoldBottom.copy(alpha = 0.35f), SpotifyBlack)
-        },
-        startY = 0f,
-        endY = 550f
-    )
-
     val lazyListState = rememberLazyListState()
 
     // Scroll collapse ratio calculation
@@ -391,15 +381,8 @@ fun CategoryDetailsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(SpotifyBlack)
+            .background(appColors.background)
     ) {
-        // Gradient Header Background
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.6f)
-                .background(topGradient)
-        )
 
         // Collapsible Top App Bar — hidden when global search overlay is active
         if (!showGlobalOnlineSearch) {
@@ -410,7 +393,7 @@ fun CategoryDetailsScreen(
                     .height(56.dp)
                     .zIndex(10f)
                     .background(
-                        if (isSearchInListActive || collapseFraction > 0.6f) BackgroundBlack.copy(alpha = if (isSearchInListActive) 0.95f else (collapseFraction - 0.6f) * 2.5f)
+                        if (isSearchInListActive || collapseFraction > 0.6f) appColors.background.copy(alpha = if (isSearchInListActive) 0.95f else (collapseFraction - 0.6f) * 2.5f)
                         else Color.Transparent
                     )
             ) {
@@ -432,7 +415,7 @@ fun CategoryDetailsScreen(
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_back),
                                 contentDescription = "Back",
-                                tint = TextPrimary,
+                                tint = appColors.onBackground,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -442,12 +425,12 @@ fun CategoryDetailsScreen(
                             onValueChange = { searchQuery = it },
                             singleLine = true,
                             textStyle = TextStyle(
-                                color = Color.White,
+                                color = appColors.onBackground,
                                 fontSize = 16.sp,
                                 fontFamily = CircularSp,
                                 fontWeight = FontWeight.Normal
                             ),
-                            cursorBrush = SolidColor(Color(0xFF1DB954)),
+                            cursorBrush = SolidColor(appColors.primaryAccent),
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(horizontal = 8.dp)
@@ -486,28 +469,39 @@ fun CategoryDetailsScreen(
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = onBack) {
+                        val barGlassBg = if (appColors.isLight) appColors.surface else Color.White.copy(alpha = 0.11f)
+                        val barGlassBorder = if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.08f)
+
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(barGlassBg)
+                                .border(1.dp, barGlassBorder, CircleShape)
+                                .clickable(onClick = onBack),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_back),
                                 contentDescription = "Back",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(24.dp)
+                                tint = appColors.onBackground,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
 
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
 
                         if (collapseFraction > 0.4f) {
                             Text(
                                 text = title,
-                                color = TextPrimary,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
+                                color = appColors.onBackground,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(start = 8.dp)
+                                    .padding(start = 4.dp)
                             )
                         } else if (rawSongs.isNotEmpty()) {
                             Box(
@@ -515,8 +509,8 @@ fun CategoryDetailsScreen(
                                     .weight(1f)
                                     .height(38.dp)
                                     .clip(CircleShape)
-                                    .background(BackgroundBlack.copy(alpha = 0.5f))
-                                    .border(1.dp, GlassBorder, CircleShape)
+                                    .background(if (appColors.isLight) appColors.surfaceLowest else Color.White.copy(alpha = 0.10f))
+                                    .border(1.dp, barGlassBorder, CircleShape)
                                     .clickable {
                                         isSearchInListActive = true
                                     }
@@ -527,18 +521,18 @@ fun CategoryDetailsScreen(
                                     Icon(
                                         painter = painterResource(id = R.drawable.ic_search),
                                         contentDescription = "Search",
-                                        tint = TextSecondary,
+                                        tint = appColors.onSurfaceVariant,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = "Search in $title",
-                                        color = TextSecondary,
+                                        color = appColors.onSurfaceVariant,
                                         fontSize = 13.sp
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.width(52.dp))
+                            Spacer(modifier = Modifier.width(44.dp))
                         }
                     }
                 }
@@ -574,10 +568,17 @@ fun CategoryDetailsScreen(
                                     .graphicsLayer {
                                         translationY = animatedTranslateYPx
                                         alpha = animatedOpacity
+                                        shadowElevation = 24.dp.toPx()
+                                        shape = RoundedCornerShape(animatedCornerRadius)
+                                        clip = true
                                     }
                                     .size(animatedArtworkSize)
                                     .clip(RoundedCornerShape(animatedCornerRadius))
-                                    .border(1.dp, GlassBorder, RoundedCornerShape(animatedCornerRadius)),
+                                    .border(
+                                        1.dp,
+                                        if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.16f),
+                                        RoundedCornerShape(animatedCornerRadius)
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (categoryType == CategoryType.FAVORITES) {
@@ -641,17 +642,18 @@ fun CategoryDetailsScreen(
 
                         Text(
                             text = title,
-                            color = TextPrimary,
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Start,
+                            color = appColors.onBackground,
+                            fontSize = 25.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.5).sp,
+                            textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .graphicsLayer {
                                     translationY = animatedTranslateYPx * 0.5f
                                     alpha = lerp(1.0f, 0.0f, collapseFraction * 1.2f).coerceIn(0f, 1f)
                                 }
-                                .padding(horizontal = 4.dp)
+                                .padding(horizontal = 8.dp)
                         )
 
                         Spacer(modifier = Modifier.height(4.dp))
@@ -663,92 +665,142 @@ fun CategoryDetailsScreen(
                         val durationStr = if (hours > 0) String.format("%d:%02d:%02d", hours, minutes, seconds) else String.format("%d:%02d", minutes, seconds)
 
                         Text(
-                            text = "${rawSongs.size} songs",
-                            color = TextSecondary,
-                            fontSize = 13.sp,
+                            text = "${rawSongs.size} songs • $durationStr",
+                            color = appColors.onSurfaceVariant,
+                            fontSize = 12.5.sp,
+                            textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 4.dp)
+                                .padding(horizontal = 8.dp)
                         )
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(18.dp))
 
-                        // Action Bar: Share | 3-Dots | Shuffle | Floating Green Play/Pause
+                        // Action Bar: Liquid-Glass Circles + Signature Pearl-White Play/Pause FAB
+                        val actionGlassBg = if (appColors.isLight) appColors.surface else Color.White.copy(alpha = 0.10f)
+                        val actionGlassBorder = if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.09f)
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(onClick = {
-                                Toast.makeText(context, "Share link copied", Toast.LENGTH_SHORT).show()
-                            }) {
-                                Icon(
-                                    imageVector = Icons.Default.Share,
-                                    contentDescription = "Share",
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(actionGlassBg)
+                                        .border(1.dp, actionGlassBorder, CircleShape)
+                                        .clickable {
+                                            Toast.makeText(context, "Share link copied", Toast.LENGTH_SHORT).show()
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Share,
+                                        contentDescription = "Share",
+                                        tint = appColors.onBackground,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
 
-                            IconButton(onClick = { showCategoryOptionsBottomSheet = true }) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.encore_icon_more_android_24),
-                                    contentDescription = "Options",
-                                    tint = SpotifyTextSubdued,
-                                    modifier = Modifier.size(24.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(actionGlassBg)
+                                        .border(1.dp, actionGlassBorder, CircleShape)
+                                        .clickable { showCategoryOptionsBottomSheet = true },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.encore_icon_more_android_24),
+                                        contentDescription = "Options",
+                                        tint = appColors.onBackground,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
 
                             Spacer(modifier = Modifier.weight(1f))
 
-                            IconButton(onClick = {
-                                if (rawSongs.isNotEmpty()) {
-                                    val shuffled = rawSongs.shuffled()
-                                    viewModel.playSongFromList(
-                                        shuffled.first(),
-                                        shuffled,
-                                        sourceHeader = sourceHeader,
-                                        sourceTitle = sourceTitle
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(actionGlassBg)
+                                        .border(1.dp, actionGlassBorder, CircleShape)
+                                        .clickable {
+                                            if (rawSongs.isNotEmpty()) {
+                                                val shuffled = rawSongs.shuffled()
+                                                viewModel.playSongFromList(
+                                                    shuffled.first(),
+                                                    shuffled,
+                                                    sourceHeader = sourceHeader,
+                                                    sourceTitle = sourceTitle
+                                                )
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.encore_icon_shuffle_24),
+                                        contentDescription = "Shuffle",
+                                        tint = appColors.onBackground,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
-                            }) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.encore_icon_shuffle_24),
-                                    contentDescription = "Shuffle",
-                                    tint = SpotifyTextSubdued,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
 
-                            Spacer(modifier = Modifier.width(8.dp))
-
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(CircleShape)
-                                    .background(SpotifyGreen)
-                                    .clickable {
-                                        val isCurrentTrackInCategory = rawSongs.any { it.id == currentTrack?.id }
-                                        if (isCurrentTrackInCategory) {
-                                            viewModel.togglePlay()
-                                        } else if (filteredSongs.isNotEmpty()) {
-                                            viewModel.playSongFromList(
-                                                filteredSongs.first(),
-                                                filteredSongs,
-                                                sourceHeader = sourceHeader,
-                                                sourceTitle = sourceTitle
-                                            )
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = if (isCategoryPlaying) R.drawable.encore_icon_pause_24 else R.drawable.encore_icon_play_24),
-                                    contentDescription = if (isCategoryPlaying) "Pause" else "Play",
-                                    tint = Color.Black,
+                                Box(
                                     modifier = Modifier
-                                        .size(26.dp)
-                                        .padding(start = if (isCategoryPlaying) 0.dp else 2.dp)
-                                )
+                                        .size(54.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (appColors.isLight) {
+                                                Brush.verticalGradient(listOf(appColors.primaryAccentBright, appColors.primaryAccent))
+                                            } else {
+                                                Brush.verticalGradient(
+                                                    listOf(
+                                                        Color(0xFFFFFFFF),
+                                                        Color(0xFFF2F2F5),
+                                                        Color(0xFFE1E2E6)
+                                                    )
+                                                )
+                                            }
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (appColors.isLight) appColors.primaryAccent else Color.White.copy(alpha = 0.85f),
+                                            CircleShape
+                                        )
+                                        .clickable {
+                                            val isCurrentTrackInCategory = rawSongs.any { it.id == currentTrack?.id }
+                                            if (isCurrentTrackInCategory) {
+                                                viewModel.togglePlay()
+                                            } else if (filteredSongs.isNotEmpty()) {
+                                                viewModel.playSongFromList(
+                                                    filteredSongs.first(),
+                                                    filteredSongs,
+                                                    sourceHeader = sourceHeader,
+                                                    sourceTitle = sourceTitle
+                                                )
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = if (isCategoryPlaying) R.drawable.encore_icon_pause_24 else R.drawable.encore_icon_play_24),
+                                        contentDescription = if (isCategoryPlaying) "Pause" else "Play",
+                                        tint = if (appColors.isLight) Color.White else Color(0xFF141416),
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .padding(start = if (isCategoryPlaying) 0.dp else 2.dp)
+                                    )
+                                }
                             }
                         }
 
@@ -769,7 +821,7 @@ fun CategoryDetailsScreen(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
                                     text = "Please allow audio permission to access your local music files",
-                                    color = TextPrimary,
+                                    color = appColors.onBackground,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center
@@ -802,7 +854,7 @@ fun CategoryDetailsScreen(
                         ) {
                             Text(
                                 text = "No songs in $title yet.",
-                                color = TextSecondary,
+                                color = appColors.onSurfaceVariant,
                                 fontSize = 14.sp
                             )
                         }
@@ -818,13 +870,13 @@ fun CategoryDetailsScreen(
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_search),
                                 contentDescription = null,
-                                tint = TextSecondary,
+                                tint = appColors.onSurfaceVariant,
                                 modifier = Modifier.size(48.dp)
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 text = "No matching songs found in $title",
-                                color = TextPrimary,
+                                color = appColors.onBackground,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -918,7 +970,7 @@ fun CategoryDetailsScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = song.title,
-                                        color = if (isCurrentTrack) appColors.primaryAccent else TextPrimary,
+                                        color = if (isCurrentTrack) appColors.primaryAccent else appColors.onBackground,
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -937,7 +989,7 @@ fun CategoryDetailsScreen(
                                     } else {
                                         Text(
                                             text = song.artist,
-                                            color = TextSecondary,
+                                            color = appColors.onSurfaceVariant,
                                             fontSize = 13.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -953,12 +1005,12 @@ fun CategoryDetailsScreen(
                                     Icon(
                                         painter = painterResource(id = R.drawable.encore_icon_more_android_24),
                                         contentDescription = "Song Options",
-                                        tint = SpotifyTextSubdued,
+                                        tint = appColors.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
-                            HorizontalDivider(color = DividerColor, thickness = 0.5.dp)
+                            HorizontalDivider(color = appColors.divider, thickness = 0.5.dp)
                         }
                     }
                 }
@@ -970,7 +1022,7 @@ fun CategoryDetailsScreen(
             ModalBottomSheet(
                 onDismissRequest = { showCategoryOptionsBottomSheet = false },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                containerColor = Color(0xFF1E1E1E),
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
                 scrimColor = Color.Black.copy(alpha = 0.5f),
                 contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
                 dragHandle = {
@@ -1023,7 +1075,7 @@ fun CategoryDetailsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = title,
-                                color = TextPrimary,
+                                color = appColors.onBackground,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -1032,7 +1084,7 @@ fun CategoryDetailsScreen(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = if (categoryType == CategoryType.FAVORITES) "${rawSongs.size} songs" else "$subtitle • ${rawSongs.size} songs",
-                                color = TextSecondary,
+                                color = appColors.onSurfaceVariant,
                                 fontSize = 13.sp,
                                 maxLines = 1
                             )
@@ -1040,7 +1092,7 @@ fun CategoryDetailsScreen(
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider(color = DividerColor, thickness = 0.5.dp)
+                    HorizontalDivider(color = appColors.divider, thickness = 0.5.dp)
                     Spacer(modifier = Modifier.height(8.dp))
 
                     // Option 1: Share
@@ -1057,11 +1109,11 @@ fun CategoryDetailsScreen(
                         Icon(
                             painter = painterResource(id = R.drawable.encore_icon_share_android_24),
                             contentDescription = null,
-                            tint = TextPrimary,
+                            tint = appColors.onBackground,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(18.dp))
-                        Text("Share", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                        Text("Share", color = appColors.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                     }
 
                     // Option 2: Sort songs
@@ -1078,11 +1130,11 @@ fun CategoryDetailsScreen(
                         Icon(
                             painter = painterResource(id = R.drawable.encore_icon_sort_by_16),
                             contentDescription = null,
-                            tint = TextPrimary,
+                            tint = appColors.onBackground,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(18.dp))
-                        Text("Sort songs", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                        Text("Sort songs", color = appColors.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                     }
 
                     if (categoryType == CategoryType.FAVORITES) {
@@ -1100,11 +1152,11 @@ fun CategoryDetailsScreen(
                             Icon(
                                 painter = painterResource(id = R.drawable.encore_icon_plus_24),
                                 contentDescription = null,
-                                tint = TextPrimary,
+                                tint = appColors.onBackground,
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(18.dp))
-                            Text("Add to Favorites", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                            Text("Add to Favorites", color = appColors.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                         }
 
 
@@ -1123,11 +1175,11 @@ fun CategoryDetailsScreen(
                             Icon(
                                 painter = painterResource(id = R.drawable.encore_icon_clear_24),
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = appColors.onBackground,
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(18.dp))
-                            Text("Clear all Favorites", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                            Text("Clear all Favorites", color = appColors.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                         }
                     } else if (categoryType == CategoryType.DOWNLOADS) {
                         // Option 3: Delete All Downloads
@@ -1144,11 +1196,11 @@ fun CategoryDetailsScreen(
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_delete),
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = appColors.onBackground,
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(18.dp))
-                            Text("Delete all downloads", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                            Text("Delete all downloads", color = appColors.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                         }
                     }
 
@@ -1184,11 +1236,11 @@ fun CategoryDetailsScreen(
             val songToDelete = songToRemove!!
             AlertDialog(
                 onDismissRequest = { songToRemove = null },
-                containerColor = BackgroundBlack,
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else BackgroundBlack,
                 title = {
                     Text(
                         text = if (categoryType == CategoryType.FAVORITES) "Remove Favorite" else "Delete Download",
-                        color = TextPrimary,
+                        color = appColors.onBackground,
                         fontWeight = FontWeight.Bold
                     )
                 },
@@ -1197,7 +1249,7 @@ fun CategoryDetailsScreen(
                         text = if (categoryType == CategoryType.FAVORITES)
                             "Are you sure you want to remove '${songToDelete.title}' from Favorites?"
                         else "Are you sure you want to delete '${songToDelete.title}'?",
-                        color = TextSecondary
+                        color = appColors.onSurfaceVariant
                     )
                 },
                 confirmButton = {
@@ -1212,9 +1264,9 @@ fun CategoryDetailsScreen(
                             }
                             songToRemove = null
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen)
+                        colors = ButtonDefaults.buttonColors(containerColor = appColors.primaryAccent)
                     ) {
-                        Text(if (categoryType == CategoryType.FAVORITES) "Remove" else "Delete", color = SpotifyBlack, fontWeight = FontWeight.Bold)
+                        Text(if (categoryType == CategoryType.FAVORITES) "Remove" else "Delete", color = if (appColors.isLight) Color.White else SpotifyBlack, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
@@ -1222,7 +1274,7 @@ fun CategoryDetailsScreen(
                         onClick = { songToRemove = null },
                         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
                     ) {
-                        Text("Cancel", color = TextSecondary)
+                        Text("Cancel", color = appColors.onSurfaceVariant)
                     }
                 }
             )
@@ -1232,9 +1284,9 @@ fun CategoryDetailsScreen(
         if (showClearConfirmDialog) {
             AlertDialog(
                 onDismissRequest = { showClearConfirmDialog = false },
-                containerColor = BackgroundBlack,
-                title = { Text(if (categoryType == CategoryType.FAVORITES) "Clear Favorites" else "Delete All Downloads", color = TextPrimary, fontWeight = FontWeight.Bold) },
-                text = { Text(if (categoryType == CategoryType.FAVORITES) "Are you sure you want to clear all Favorites? This action cannot be undone." else "Are you sure you want to delete all downloaded tracks?", color = TextSecondary) },
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else BackgroundBlack,
+                title = { Text(if (categoryType == CategoryType.FAVORITES) "Clear Favorites" else "Delete All Downloads", color = appColors.onBackground, fontWeight = FontWeight.Bold) },
+                text = { Text(if (categoryType == CategoryType.FAVORITES) "Are you sure you want to clear all Favorites? This action cannot be undone." else "Are you sure you want to delete all downloaded tracks?", color = appColors.onSurfaceVariant) },
                 confirmButton = {
                     Button(
                         onClick = {
@@ -1247,9 +1299,9 @@ fun CategoryDetailsScreen(
                                 Toast.makeText(context, "Deleted all downloads", Toast.LENGTH_SHORT).show()
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen)
+                        colors = ButtonDefaults.buttonColors(containerColor = appColors.primaryAccent)
                     ) {
-                        Text(if (categoryType == CategoryType.FAVORITES) "Clear All" else "Delete All", color = SpotifyBlack, fontWeight = FontWeight.Bold)
+                        Text(if (categoryType == CategoryType.FAVORITES) "Clear All" else "Delete All", color = if (appColors.isLight) Color.White else SpotifyBlack, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
@@ -1257,7 +1309,7 @@ fun CategoryDetailsScreen(
                         onClick = { showClearConfirmDialog = false },
                         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
                     ) {
-                        Text("Cancel", color = TextSecondary)
+                        Text("Cancel", color = appColors.onSurfaceVariant)
                     }
                 }
             )
@@ -1267,11 +1319,11 @@ fun CategoryDetailsScreen(
         if (showAddSourcePicker) {
             AlertDialog(
                 onDismissRequest = { showAddSourcePicker = false },
-                containerColor = BackgroundBlack,
-                title = { Text("Add Songs to Favorites", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else BackgroundBlack,
+                title = { Text("Add Songs to Favorites", color = appColors.onBackground, fontWeight = FontWeight.Bold) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Select where to add songs from:", color = TextSecondary, fontSize = 13.sp)
+                        Text("Select where to add songs from:", color = appColors.onSurfaceVariant, fontSize = 13.sp)
 
                         Spacer(modifier = Modifier.height(6.dp))
 
@@ -1346,13 +1398,13 @@ fun CategoryDetailsScreen(
         if (showDevicePicker) {
             AlertDialog(
                 onDismissRequest = { showDevicePicker = false },
-                containerColor = BackgroundBlack,
-                title = { Text("Add Device Songs", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else BackgroundBlack,
+                title = { Text("Add Device Songs", color = appColors.onBackground, fontWeight = FontWeight.Bold) },
                 text = {
                     Box(modifier = Modifier.fillMaxWidth().height(320.dp)) {
                         if (deviceSongs.isEmpty()) {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text("No local device audio files found.", color = TextSecondary, fontSize = 14.sp)
+                                Text("No local device audio files found.", color = appColors.onSurfaceVariant, fontSize = 14.sp)
                             }
                         } else {
                             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -1371,7 +1423,7 @@ fun CategoryDetailsScreen(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = track.title,
-                                                color = if (isAlreadyAdded) TextSecondary.copy(alpha = 0.5f) else TextPrimary,
+                                                color = if (isAlreadyAdded) appColors.onSurfaceVariant.copy(alpha = 0.5f) else appColors.onBackground,
                                                 fontSize = 15.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 maxLines = 1,
@@ -1379,7 +1431,7 @@ fun CategoryDetailsScreen(
                                             )
                                             Text(
                                                 text = track.artist,
-                                                color = TextSecondary.copy(alpha = if (isAlreadyAdded) 0.4f else 0.8f),
+                                                color = appColors.onSurfaceVariant.copy(alpha = if (isAlreadyAdded) 0.4f else 0.8f),
                                                 fontSize = 12.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis

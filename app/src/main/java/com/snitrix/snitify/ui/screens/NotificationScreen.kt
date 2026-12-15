@@ -42,10 +42,11 @@ fun NotificationScreen(
 ) {
     BackHandler { onBack() }
 
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkBackground)
+            .background(appColors.background)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // ─── Header ───
@@ -69,7 +70,7 @@ fun NotificationScreen(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_back),
                         contentDescription = "Back",
-                        tint = Color.White,
+                        tint = appColors.onBackground,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -78,7 +79,7 @@ fun NotificationScreen(
 
                 Text(
                     text = "What's New",
-                    color = Color.White,
+                    color = appColors.onBackground,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -100,13 +101,13 @@ fun NotificationScreen(
                         modifier = Modifier
                             .size(72.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF242424)),
+                            .background(appColors.surface),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.encore_icon_notifications_24),
                             contentDescription = "Notifications",
-                            tint = Color.White,
+                            tint = appColors.onBackground,
                             modifier = Modifier.size(36.dp)
                         )
                     }
@@ -115,7 +116,7 @@ fun NotificationScreen(
 
                     Text(
                         text = "New notifications will appear here",
-                        color = Color.White,
+                        color = appColors.onBackground,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center

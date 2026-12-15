@@ -403,81 +403,130 @@ fun MainMetrolistMinimalLibraryView(
         else -> "Recents"
     }
 
+    val appColors = LocalAppThemeColors.current
+    val glassBtnBg = if (appColors.isLight) appColors.surface else Color.White.copy(alpha = 0.11f)
+    val glassBtnBorder = if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.08f)
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(SpotifyBlack)
+            .background(appColors.background)
     ) {
+        // Warm Atmospheric Top Ambient Glow
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(300.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = if (appColors.isLight) {
+                            listOf(appColors.surface, appColors.background)
+                        } else {
+                            listOf(
+                                Color(0xFF5E5648).copy(alpha = 0.62f),
+                                Color(0xFF2D2923).copy(alpha = 0.45f),
+                                Color(0xFF181715).copy(alpha = 0.25f),
+                                appColors.background
+                            )
+                        }
+                    )
+                )
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp)
         ) {
-            // ── Top Header matching Spotify ──────────────────────────────────
+            // ── Top Header with Liquid Glass Controls ─────────────────────────
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 16.dp, bottom = 12.dp),
+                    .padding(top = 12.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 com.snitrix.snitify.ui.component.ProfileAvatarButton(
                     onClick = onOpenProfile,
-                    modifier = Modifier.size(34.dp)
+                    modifier = Modifier.size(36.dp)
                 )
 
                 Spacer(modifier = Modifier.width(12.dp))
 
                 Text(
                     text = "Your Library",
-                    color = Color.White,
+                    color = appColors.onBackground,
                     fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = (-0.5).sp
                 )
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                IconButton(onClick = {
-                    isSearchActive = !isSearchActive
-                    if (!isSearchActive) {
-                        searchFilterText = ""
-                        keyboardController?.hide()
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(glassBtnBg)
+                            .border(1.dp, glassBtnBorder, CircleShape)
+                            .clickable {
+                                isSearchActive = !isSearchActive
+                                if (!isSearchActive) {
+                                    searchFilterText = ""
+                                    keyboardController?.hide()
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.encore_icon_search_24),
+                            contentDescription = "Search Library",
+                            tint = appColors.onBackground,
+                            modifier = Modifier.size(17.dp)
+                        )
                     }
-                }) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.encore_icon_search_24),
-                        contentDescription = "Search Library",
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
 
-                IconButton(onClick = { showCreatePlaylistDialog = true }) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.encore_icon_plus_24),
-                        contentDescription = "Create Playlist",
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(glassBtnBg)
+                            .border(1.dp, glassBtnBorder, CircleShape)
+                            .clickable { showCreatePlaylistDialog = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.encore_icon_plus_24),
+                            contentDescription = "Create Playlist",
+                            tint = appColors.onBackground,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
                 }
             }
 
-            // ── Inline Search Field ─────────────────────────────────────────
-            if (isSearchActive) {
+            // ── Expandable Liquid Glass Search Field ──────────────────────────
+            androidx.compose.animation.AnimatedVisibility(visible = isSearchActive) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 8.dp)
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(SpotifyCardGrey)
-                        .padding(horizontal = 10.dp),
+                        .padding(bottom = 10.dp)
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (appColors.isLight) appColors.surfaceLowest else Color.White.copy(alpha = 0.10f))
+                        .border(
+                            1.dp,
+                            if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.12f),
+                            RoundedCornerShape(20.dp)
+                        )
+                        .padding(horizontal = 13.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_search_24),
                         contentDescription = null,
-                        tint = SpotifyTextSubdued,
+                        tint = appColors.onSurfaceVariant,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -488,11 +537,11 @@ fun MainMetrolistMinimalLibraryView(
                             .weight(1f)
                             .focusRequester(searchFocusRequester),
                         singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp),
-                        cursorBrush = SolidColor(SpotifyGreen),
+                        textStyle = androidx.compose.ui.text.TextStyle(color = appColors.onBackground, fontSize = 14.sp),
+                        cursorBrush = SolidColor(appColors.primaryAccent),
                         decorationBox = { innerTextField ->
                             if (searchFilterText.isEmpty()) {
-                                Text("Find in Your Library", color = SpotifyTextSubdued, fontSize = 14.sp)
+                                Text("Find in Your Library...", color = appColors.onSurfaceVariant, fontSize = 14.sp)
                             }
                             innerTextField()
                         }
@@ -501,7 +550,7 @@ fun MainMetrolistMinimalLibraryView(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_close),
                             contentDescription = "Clear",
-                            tint = SpotifyTextSubdued,
+                            tint = appColors.onSurfaceVariant,
                             modifier = Modifier
                                 .size(16.dp)
                                 .clickable { searchFilterText = "" }
@@ -510,7 +559,7 @@ fun MainMetrolistMinimalLibraryView(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Cancel",
-                        color = Color.White,
+                        color = appColors.onBackground,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.clickable {
@@ -533,9 +582,9 @@ fun MainMetrolistMinimalLibraryView(
                 if (selectedFilter != null) {
                     Box(
                         modifier = Modifier
-                            .height(32.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(SpotifyCardGrey)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(17.dp))
+                            .background(appColors.surface)
                             .clickable { selectedFilter = null }
                             .padding(horizontal = 10.dp),
                         contentAlignment = Alignment.Center
@@ -543,7 +592,7 @@ fun MainMetrolistMinimalLibraryView(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_close),
                             contentDescription = "Clear filter",
-                            tint = Color.White,
+                            tint = appColors.onBackground,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -551,20 +600,40 @@ fun MainMetrolistMinimalLibraryView(
                 val filters = listOf("Playlists", "Artists", "Downloaded")
                 filters.forEach { filter ->
                     val isSelected = selectedFilter == filter
+                    val pillBg = when {
+                        isSelected && appColors.isLight -> appColors.primaryAccent
+                        isSelected -> Color.White
+                        appColors.isLight -> appColors.surface
+                        else -> Color.White.copy(alpha = 0.11f)
+                    }
+                    val pillTextColor = when {
+                        isSelected && appColors.isLight -> Color.White
+                        isSelected -> Color(0xFF121212)
+                        else -> appColors.onBackground
+                    }
                     Box(
                         modifier = Modifier
-                            .height(32.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (isSelected) SpotifyGreen else SpotifyCardGrey)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(17.dp))
+                            .background(pillBg)
+                            .then(
+                                if (!isSelected) {
+                                    Modifier.border(
+                                        1.dp,
+                                        if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.08f),
+                                        RoundedCornerShape(17.dp)
+                                    )
+                                } else Modifier
+                            )
                             .clickable {
                                 selectedFilter = if (isSelected) null else filter
                             }
-                            .padding(horizontal = 14.dp),
+                            .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = filter,
-                            color = if (isSelected) SpotifyBlack else Color.White,
+                            color = pillTextColor,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -589,13 +658,13 @@ fun MainMetrolistMinimalLibraryView(
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_sort_by_16),
                         contentDescription = "Sort",
-                        tint = Color.White,
+                        tint = appColors.onBackground,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = sortLabel,
-                        color = Color.White,
+                        color = appColors.onBackground,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -613,7 +682,7 @@ fun MainMetrolistMinimalLibraryView(
                             id = if (isGridView) R.drawable.encore_icon_list_view_16 else R.drawable.encore_icon_grid_view_16
                         ),
                         contentDescription = if (isGridView) "Show List view" else "Show Grid view",
-                        tint = Color.White,
+                        tint = appColors.onBackground,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -648,12 +717,12 @@ fun MainMetrolistMinimalLibraryView(
                                         .fillMaxWidth()
                                         .aspectRatio(1f)
                                         .clip(CircleShape)
-                                        .background(SpotifyCardGrey),
+                                        .background(appColors.surface),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = artistName.take(1).uppercase(),
-                                        color = Color.White,
+                                        color = appColors.onBackground,
                                         fontSize = 32.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -661,7 +730,7 @@ fun MainMetrolistMinimalLibraryView(
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text = artistName,
-                                    color = Color.White,
+                                    color = appColors.onBackground,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -670,7 +739,7 @@ fun MainMetrolistMinimalLibraryView(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "Artist",
-                                    color = SpotifyTextSubdued,
+                                    color = appColors.onSurfaceVariant,
                                     fontSize = 12.sp
                                 )
                             }
@@ -697,12 +766,12 @@ fun MainMetrolistMinimalLibraryView(
                                     modifier = Modifier
                                         .size(64.dp)
                                         .clip(CircleShape)
-                                        .background(SpotifyCardGrey),
+                                        .background(appColors.surface),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = artistName.take(1).uppercase(),
-                                        color = Color.White,
+                                        color = appColors.onBackground,
                                         fontSize = 22.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -711,7 +780,7 @@ fun MainMetrolistMinimalLibraryView(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = artistName,
-                                        color = Color.White,
+                                        color = appColors.onBackground,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -720,7 +789,7 @@ fun MainMetrolistMinimalLibraryView(
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = "Artist",
-                                        color = SpotifyTextSubdued,
+                                        color = appColors.onSurfaceVariant,
                                         fontSize = 13.sp
                                     )
                                 }
@@ -774,7 +843,7 @@ fun MainMetrolistMinimalLibraryView(
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Text(
                                             text = "Liked Songs",
-                                            color = Color.White,
+                                            color = appColors.onBackground,
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
@@ -786,14 +855,14 @@ fun MainMetrolistMinimalLibraryView(
                                                 Icon(
                                                     painter = painterResource(id = R.drawable.encore_icon_pin_16),
                                                     contentDescription = "Pinned",
-                                                    tint = SpotifyGreen,
+                                                    tint = appColors.primaryAccent,
                                                     modifier = Modifier.size(11.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(4.dp))
                                             }
                                             Text(
                                                 text = "Playlist • ${entry.count} songs",
-                                                color = SpotifyTextSubdued,
+                                                color = appColors.onSurfaceVariant,
                                                 fontSize = 12.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -816,21 +885,26 @@ fun MainMetrolistMinimalLibraryView(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .aspectRatio(1f)
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(SpotifyCardGrey),
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        colors = listOf(Color(0xFF1DB954), Color(0xFF0E6B33))
+                                                    )
+                                                )
+                                                .border(1.dp, glassBtnBorder, RoundedCornerShape(18.dp)),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 painter = painterResource(id = R.drawable.encore_icon_downloaded_24),
                                                 contentDescription = "Downloaded Songs",
-                                                tint = SpotifyGreen,
+                                                tint = Color.White,
                                                 modifier = Modifier.size(42.dp)
                                             )
                                         }
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Text(
                                             text = "Downloaded Songs",
-                                            color = Color.White,
+                                            color = appColors.onBackground,
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
@@ -842,14 +916,14 @@ fun MainMetrolistMinimalLibraryView(
                                                 Icon(
                                                     painter = painterResource(id = R.drawable.encore_icon_pin_16),
                                                     contentDescription = "Pinned",
-                                                    tint = SpotifyGreen,
+                                                    tint = appColors.primaryAccent,
                                                     modifier = Modifier.size(11.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(4.dp))
                                             }
                                             Text(
                                                 text = "Playlist • ${entry.count} songs",
-                                                color = SpotifyTextSubdued,
+                                                color = appColors.onSurfaceVariant,
                                                 fontSize = 12.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -890,7 +964,7 @@ fun MainMetrolistMinimalLibraryView(
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Text(
                                             text = "Local files",
-                                            color = Color.White,
+                                            color = appColors.onBackground,
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
@@ -902,14 +976,14 @@ fun MainMetrolistMinimalLibraryView(
                                                 Icon(
                                                     painter = painterResource(id = R.drawable.encore_icon_pin_16),
                                                     contentDescription = "Pinned",
-                                                    tint = SpotifyGreen,
+                                                    tint = appColors.primaryAccent,
                                                     modifier = Modifier.size(11.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(4.dp))
                                             }
                                             Text(
                                                 text = "Playlist • ${entry.count} tracks",
-                                                color = SpotifyTextSubdued,
+                                                color = appColors.onSurfaceVariant,
                                                 fontSize = 12.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -936,8 +1010,9 @@ fun MainMetrolistMinimalLibraryView(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .aspectRatio(1f)
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(SpotifyCardGrey),
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .background(appColors.surface)
+                                                .border(1.dp, glassBtnBorder, RoundedCornerShape(18.dp)),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             com.snitrix.snitify.ui.component.PlaylistCollageCover(
@@ -949,7 +1024,7 @@ fun MainMetrolistMinimalLibraryView(
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Text(
                                             text = pl.name,
-                                            color = Color.White,
+                                            color = appColors.onBackground,
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
@@ -1023,7 +1098,7 @@ fun MainMetrolistMinimalLibraryView(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = "Liked Songs",
-                                                color = Color.White,
+                                                color = appColors.onBackground,
                                                 fontSize = 15.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
@@ -1035,14 +1110,14 @@ fun MainMetrolistMinimalLibraryView(
                                                     Icon(
                                                         painter = painterResource(id = R.drawable.encore_icon_pin_16),
                                                         contentDescription = "Pinned",
-                                                        tint = SpotifyGreen,
+                                                        tint = appColors.primaryAccent,
                                                         modifier = Modifier.size(12.dp)
                                                     )
                                                     Spacer(modifier = Modifier.width(4.dp))
                                                 }
                                                 Text(
                                                     text = "Playlist • ${entry.count} songs",
-                                                    color = SpotifyTextSubdued,
+                                                    color = appColors.onSurfaceVariant,
                                                     fontSize = 13.sp,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
@@ -1053,7 +1128,7 @@ fun MainMetrolistMinimalLibraryView(
                                             Icon(
                                                 painter = painterResource(id = R.drawable.encore_icon_more_android_24),
                                                 contentDescription = "Options",
-                                                tint = SpotifyTextSubdued,
+                                                tint = appColors.onSurfaceVariant,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }
@@ -1074,14 +1149,18 @@ fun MainMetrolistMinimalLibraryView(
                                         Box(
                                             modifier = Modifier
                                                 .size(64.dp)
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(SpotifyCardGrey),
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        colors = listOf(Color(0xFF1DB954), Color(0xFF0E6B33))
+                                                    )
+                                                ),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 painter = painterResource(id = R.drawable.encore_icon_downloaded_24),
                                                 contentDescription = "Downloaded",
-                                                tint = SpotifyGreen,
+                                                tint = Color.White,
                                                 modifier = Modifier.size(26.dp)
                                             )
                                         }
@@ -1089,7 +1168,7 @@ fun MainMetrolistMinimalLibraryView(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = "Downloaded Songs",
-                                                color = Color.White,
+                                                color = appColors.onBackground,
                                                 fontSize = 15.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
@@ -1101,14 +1180,14 @@ fun MainMetrolistMinimalLibraryView(
                                                     Icon(
                                                         painter = painterResource(id = R.drawable.encore_icon_pin_16),
                                                         contentDescription = "Pinned",
-                                                        tint = SpotifyGreen,
+                                                        tint = appColors.primaryAccent,
                                                         modifier = Modifier.size(12.dp)
                                                     )
                                                     Spacer(modifier = Modifier.width(4.dp))
                                                 }
                                                 Text(
                                                     text = "Playlist • ${entry.count} songs",
-                                                    color = SpotifyTextSubdued,
+                                                    color = appColors.onSurfaceVariant,
                                                     fontSize = 13.sp,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
@@ -1119,7 +1198,7 @@ fun MainMetrolistMinimalLibraryView(
                                             Icon(
                                                 painter = painterResource(id = R.drawable.encore_icon_more_android_24),
                                                 contentDescription = "Options",
-                                                tint = SpotifyTextSubdued,
+                                                tint = appColors.onSurfaceVariant,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }
@@ -1159,7 +1238,7 @@ fun MainMetrolistMinimalLibraryView(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = "Local files",
-                                                color = Color.White,
+                                                color = appColors.onBackground,
                                                 fontSize = 15.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
@@ -1171,14 +1250,14 @@ fun MainMetrolistMinimalLibraryView(
                                                     Icon(
                                                         painter = painterResource(id = R.drawable.encore_icon_pin_16),
                                                         contentDescription = "Pinned",
-                                                        tint = SpotifyGreen,
+                                                        tint = appColors.primaryAccent,
                                                         modifier = Modifier.size(12.dp)
                                                     )
                                                     Spacer(modifier = Modifier.width(4.dp))
                                                 }
                                                 Text(
                                                     text = "Playlist • ${entry.count} tracks",
-                                                    color = SpotifyTextSubdued,
+                                                    color = appColors.onSurfaceVariant,
                                                     fontSize = 13.sp,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
@@ -1189,7 +1268,7 @@ fun MainMetrolistMinimalLibraryView(
                                             Icon(
                                                 painter = painterResource(id = R.drawable.encore_icon_more_android_24),
                                                 contentDescription = "Options",
-                                                tint = SpotifyTextSubdued,
+                                                tint = appColors.onSurfaceVariant,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }
@@ -1214,8 +1293,8 @@ fun MainMetrolistMinimalLibraryView(
                                         Box(
                                             modifier = Modifier
                                                 .size(64.dp)
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(SpotifyCardGrey),
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(appColors.surface),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             com.snitrix.snitify.ui.component.PlaylistCollageCover(
@@ -1228,7 +1307,7 @@ fun MainMetrolistMinimalLibraryView(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = pl.name,
-                                                color = Color.White,
+                                                color = appColors.onBackground,
                                                 fontSize = 15.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
@@ -1240,14 +1319,14 @@ fun MainMetrolistMinimalLibraryView(
                                                     Icon(
                                                         painter = painterResource(id = R.drawable.encore_icon_pin_16),
                                                         contentDescription = "Pinned",
-                                                        tint = SpotifyGreen,
+                                                        tint = appColors.primaryAccent,
                                                         modifier = Modifier.size(12.dp)
                                                     )
                                                     Spacer(modifier = Modifier.width(4.dp))
                                                 }
                                                 Text(
                                                     text = "Playlist • ${entry.songCount} songs",
-                                                    color = SpotifyTextSubdued,
+                                                    color = appColors.onSurfaceVariant,
                                                     fontSize = 13.sp,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
@@ -1258,7 +1337,7 @@ fun MainMetrolistMinimalLibraryView(
                                             Icon(
                                                 painter = painterResource(id = R.drawable.encore_icon_more_android_24),
                                                 contentDescription = "Options",
-                                                tint = SpotifyTextSubdued,
+                                                tint = appColors.onSurfaceVariant,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }
@@ -1962,9 +2041,9 @@ fun MainMetrolistMinimalLibraryView(
         if (showClearFavoritesDialog) {
             AlertDialog(
                 onDismissRequest = { showClearFavoritesDialog = false },
-                containerColor = BackgroundBlack,
-                title = { Text("Clear Favorites", color = TextPrimary, fontWeight = FontWeight.Bold) },
-                text = { Text("Are you sure you want to clear all Favorites? This action cannot be undone.", color = TextSecondary) },
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else appColors.surfaceLow,
+                title = { Text("Clear Favorites", color = appColors.onBackground, fontWeight = FontWeight.Bold) },
+                text = { Text("Are you sure you want to clear all Favorites? This action cannot be undone.", color = appColors.onSurfaceVariant) },
                 confirmButton = {
                     Button(
                         onClick = {
@@ -1972,9 +2051,9 @@ fun MainMetrolistMinimalLibraryView(
                             favorites.forEach { viewModel.toggleLike(it) }
                             Toast.makeText(context, "Cleared Favorites", Toast.LENGTH_SHORT).show()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen)
+                        colors = ButtonDefaults.buttonColors(containerColor = appColors.primaryAccent)
                     ) {
-                        Text("Clear All", color = SpotifyBlack, fontWeight = FontWeight.Bold)
+                        Text("Clear All", color = if (appColors.isLight) Color.White else SpotifyBlack, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
@@ -1982,7 +2061,7 @@ fun MainMetrolistMinimalLibraryView(
                         onClick = { showClearFavoritesDialog = false },
                         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
                     ) {
-                        Text("Cancel", color = TextSecondary)
+                        Text("Cancel", color = appColors.onSurfaceVariant)
                     }
                 }
             )
@@ -1992,9 +2071,9 @@ fun MainMetrolistMinimalLibraryView(
         if (showDeleteDownloadsDialog) {
             AlertDialog(
                 onDismissRequest = { showDeleteDownloadsDialog = false },
-                containerColor = BackgroundBlack,
-                title = { Text("Delete All Downloads", color = TextPrimary, fontWeight = FontWeight.Bold) },
-                text = { Text("Are you sure you want to delete all downloaded tracks?", color = TextSecondary) },
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else appColors.surfaceLow,
+                title = { Text("Delete All Downloads", color = appColors.onBackground, fontWeight = FontWeight.Bold) },
+                text = { Text("Are you sure you want to delete all downloaded tracks?", color = appColors.onSurfaceVariant) },
                 confirmButton = {
                     Button(
                         onClick = {
@@ -2002,9 +2081,9 @@ fun MainMetrolistMinimalLibraryView(
                             downloads.forEach { viewModel.deleteDownloadedTrack(it.id) }
                             Toast.makeText(context, "Deleted all downloads", Toast.LENGTH_SHORT).show()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen)
+                        colors = ButtonDefaults.buttonColors(containerColor = appColors.primaryAccent)
                     ) {
-                        Text("Delete All", color = SpotifyBlack, fontWeight = FontWeight.Bold)
+                        Text("Delete All", color = if (appColors.isLight) Color.White else SpotifyBlack, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
@@ -2012,7 +2091,7 @@ fun MainMetrolistMinimalLibraryView(
                         onClick = { showDeleteDownloadsDialog = false },
                         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
                     ) {
-                        Text("Cancel", color = TextSecondary)
+                        Text("Cancel", color = appColors.onSurfaceVariant)
                     }
                 }
             )
@@ -2213,7 +2292,7 @@ fun PlaylistsCategoryScreen(
             }
             ModalBottomSheet(
                 onDismissRequest = { selectedPlaylistForMenu = null },
-                containerColor = BackgroundBlack,
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else BackgroundBlack,
                 scrimColor = Color.Black.copy(alpha = 0.5f),
                 contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
                 dragHandle = {
@@ -2355,7 +2434,7 @@ fun PlaylistsCategoryScreen(
             val pl = playlistToDelete!!
             AlertDialog(
                 onDismissRequest = { playlistToDelete = null },
-                containerColor = BackgroundBlack,
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else BackgroundBlack,
                 title = { Text("Delete Playlist", color = TextPrimary, fontWeight = FontWeight.Bold) },
                 text = { Text("Are you sure you want to delete '${pl.name}'? This action cannot be undone.", color = TextSecondary) },
                 confirmButton = {

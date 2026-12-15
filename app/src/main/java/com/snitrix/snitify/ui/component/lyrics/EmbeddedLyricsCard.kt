@@ -87,15 +87,16 @@ fun EmbeddedLyricsCard(
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier.fillMaxSize()
                 ) {
+                    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
                     CircularProgressIndicator(
                         modifier = Modifier.size(20.dp),
-                        color = SpotifyGreen,
+                        color = appColors.primaryAccent,
                         strokeWidth = 2.dp
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "Loading lyrics...",
-                        color = Color.White.copy(alpha = 0.5f),
+                        color = appColors.onSurfaceVariant,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -190,8 +191,9 @@ private fun EmbeddedLyricsLine(
         label = "lyricsLineScale"
     )
 
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
     val textColor by animateColorAsState(
-        targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.38f),
+        targetValue = if (isActive) appColors.onBackground else appColors.onSurfaceVariant.copy(alpha = 0.55f),
         animationSpec = tween(200),
         label = "lyricsTextColor"
     )
@@ -216,9 +218,9 @@ private fun EmbeddedLyricsLine(
                     val isPast = currentProgressMs >= word.endMs
                     val isCurrent = currentProgressMs in word.startMs until word.endMs
                     val wordColor = when {
-                        isCurrent -> Color.White
-                        isPast -> Color.White
-                        else -> Color.White.copy(alpha = 0.45f)
+                        isCurrent -> appColors.onBackground
+                        isPast -> appColors.onBackground
+                        else -> appColors.onSurfaceVariant.copy(alpha = 0.55f)
                     }
                     val weight = if (isCurrent || isPast) FontWeight.Bold else FontWeight.SemiBold
 
@@ -256,6 +258,7 @@ private fun EmbeddedLyricsLine(
 
 @Composable
 private fun NoLyricsFallback() {
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -264,13 +267,13 @@ private fun NoLyricsFallback() {
         Icon(
             painter = painterResource(id = R.drawable.encore_icon_lyrics_24),
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.35f),
+            tint = appColors.onSurfaceVariant.copy(alpha = 0.55f),
             modifier = Modifier.size(22.dp)
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = "Lyrics not available for this track",
-            color = Color.White.copy(alpha = 0.40f),
+            color = appColors.onSurfaceVariant.copy(alpha = 0.65f),
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center

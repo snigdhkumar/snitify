@@ -43,10 +43,11 @@ fun WelcomeStep(
     onSkipClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkBackground)
+            .background(appColors.background)
     ) {
         Column(
             modifier = Modifier
@@ -71,7 +72,7 @@ fun WelcomeStep(
 
             Text(
                 text = "Snitify",
-                color = Color.White,
+                color = appColors.onBackground,
                 fontSize = 36.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.5).sp
@@ -81,7 +82,7 @@ fun WelcomeStep(
 
             Text(
                 text = "Music for everyone.",
-                color = SubtitleGray,
+                color = appColors.onSurfaceVariant,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Normal
             )
@@ -144,6 +145,7 @@ private fun WelcomeFeatureRow(
     title: String,
     description: String
 ) {
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -153,13 +155,13 @@ private fun WelcomeFeatureRow(
             modifier = Modifier
                 .size(52.dp)
                 .clip(CircleShape)
-                .background(FeatureIconBg),
+                .background(if (appColors.isLight) appColors.surface else FeatureIconBg),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 painter = painterResource(id = iconRes),
                 contentDescription = title,
-                tint = SpotifyGreen,
+                tint = appColors.primaryAccent,
                 modifier = Modifier.size(22.dp)
             )
         }
@@ -169,14 +171,14 @@ private fun WelcomeFeatureRow(
         Column {
             Text(
                 text = title,
-                color = Color.White,
+                color = appColors.onBackground,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = description,
-                color = DescGray,
+                color = appColors.onSurfaceVariant,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Normal,
                 lineHeight = 20.sp

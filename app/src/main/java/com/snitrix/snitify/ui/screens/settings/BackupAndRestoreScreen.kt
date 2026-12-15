@@ -80,7 +80,7 @@ fun BackupAndRestoreScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF121212))
+            .background(com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.background)
             .statusBarsPadding()
     ) {
         SpotifyTopBar(

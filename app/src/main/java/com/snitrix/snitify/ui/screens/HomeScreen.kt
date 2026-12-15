@@ -118,6 +118,7 @@ fun HomeScreen(
 
     val appColors = LocalAppThemeColors.current
     val downloadStatusMap by viewModel.downloadStatusFlow.collectAsState()
+    val likedTrackIds by viewModel.likedTrackIds.collectAsState()
 
     val quickPicksList = remember(recentlyPlayed) {
         recentlyPlayed.filter { song ->
@@ -184,13 +185,34 @@ fun HomeScreen(
             .fillMaxSize()
             .background(appColors.background)
     ) {
+        // Warm Atmospheric Top Ambient Lighting Glow
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(340.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = if (appColors.isLight) {
+                            listOf(appColors.surface, appColors.background)
+                        } else {
+                            listOf(
+                                Color(0xFF5E5648).copy(alpha = 0.72f),
+                                Color(0xFF2D2923).copy(alpha = 0.55f),
+                                Color(0xFF181715).copy(alpha = 0.35f),
+                                appColors.background
+                            )
+                        }
+                    )
+                )
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp)
         ) {
-            // ─── Top Spotify Header: Time Greeting & Action Icons ───
+            // ─── Top Liquid Glass Bar: Avatar + Filter Pills + Notifications/Settings ───
             val greeting = remember {
                 val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
                 when (hour) {
@@ -199,77 +221,88 @@ fun HomeScreen(
                     else -> "Good evening"
                 }
             }
+            var selectedFilterChip by remember { mutableStateOf("All") }
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 16.dp, bottom = 12.dp),
+                    .padding(top = 12.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 com.snitrix.snitify.ui.component.ProfileAvatarButton(
                     onClick = onOpenProfile,
-                    modifier = Modifier.size(34.dp)
+                    modifier = Modifier.size(36.dp)
                 )
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
-                Text(
-                    text = greeting,
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("All", "Music").forEach { chip ->
+                        val isSelected = selectedFilterChip == chip
+                        val pillBg = when {
+                            isSelected && appColors.isLight -> appColors.primaryAccent
+                            isSelected -> Color.White
+                            appColors.isLight -> appColors.surface
+                            else -> Color.White.copy(alpha = 0.11f)
+                        }
+                        val pillTextColor = when {
+                            isSelected && appColors.isLight -> Color.White
+                            isSelected -> Color(0xFF121212)
+                            else -> appColors.onBackground
+                        }
+                        Box(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(pillBg)
+                                .then(
+                                    if (!isSelected) {
+                                        Modifier.border(
+                                            1.dp,
+                                            if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.08f),
+                                            RoundedCornerShape(18.dp)
+                                        )
+                                    } else Modifier
+                                )
+                                .clickable { selectedFilterChip = chip }
+                                .padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = chip,
+                                color = pillTextColor,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_notifications_24),
                         contentDescription = "Notifications",
-                        tint = Color.White,
+                        tint = appColors.onBackground,
                         modifier = Modifier
-                            .size(24.dp)
+                            .size(22.dp)
                             .clickable { onOpenNotifications() }
                     )
 
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_gears_24),
                         contentDescription = "Settings",
-                        tint = Color.White,
+                        tint = appColors.onBackground,
                         modifier = Modifier
-                            .size(24.dp)
+                            .size(22.dp)
                             .clickable { onOpenSettings() }
                     )
-                }
-            }
-
-            // ─── Filter Chips Row: "All", "Music" ───
-            var selectedFilterChip by remember { mutableStateOf("All") }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf("All", "Music").forEach { chip ->
-                    val isSelected = selectedFilterChip == chip
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (isSelected) SpotifyGreen else Color(0xFF282828))
-                            .clickable { selectedFilterChip = chip }
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = chip,
-                            color = if (isSelected) Color.Black else Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    }
                 }
             }
 
@@ -282,29 +315,48 @@ fun HomeScreen(
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 160.dp, top = 4.dp)
+                    contentPadding = PaddingValues(bottom = 170.dp, top = 8.dp)
                 ) {
-                    // ─── Section 1: Spotify Shortcuts Grid (2 cols x 3 rows = 6 items) ───
+                    // ─── Hero Greeting Headline ───
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp, bottom = 16.dp)
+                        ) {
+                            Text(
+                                text = greeting,
+                                color = appColors.onBackground,
+                                fontSize = 27.sp,
+                                fontWeight = FontWeight.Light,
+                                letterSpacing = (-0.5).sp
+                            )
+                            Text(
+                                text = "Pick up where you left off",
+                                color = appColors.onSurfaceVariant.copy(alpha = 0.78f),
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Light,
+                                letterSpacing = (-0.4).sp
+                            )
+                        }
+                    }
+
+                    // ─── Section 1: Horizontal Squircle "Pick up where you left off" Carousel ───
                     val shortcuts = if (quickPicksList.isNotEmpty()) quickPicksList.take(6) else fallbackShortcuts.take(6)
-                    val shortcutSourceList = if (quickPicksList.isNotEmpty()) quickPicksList else fallbackShortcuts
                     if (shortcuts.isNotEmpty()) {
                         item {
-                            Column(
+                            LazyRow(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(bottom = 16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    .padding(bottom = 22.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                shortcuts.chunked(2).forEach { rowSongs ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        rowSongs.forEach { song ->
-                                            SpotifyShortcutCard(
-                                                song = song,
-                                                isCurrent = currentTrack?.id == song.id,
-                                                isPlaying = isPlaying,
+                                items(shortcuts, key = { "pickup_${it.id}" }) { song ->
+                                    val isCurrent = currentTrack?.id == song.id
+                                    Column(
+                                        modifier = Modifier
+                                            .width(114.dp)
+                                            .combinedClickable(
                                                 onClick = {
                                                     viewModel.playFromHomeSection(
                                                         song = song,
@@ -313,16 +365,66 @@ fun HomeScreen(
                                                         sourceTitle = if (quickPicksList.isNotEmpty()) "Quick Picks" else "Recommended"
                                                     )
                                                 },
-                                                onMoreClick = {
+                                                onLongClick = {
                                                     selectedSongForOptions = song
                                                     songOptionsContext = "shortcuts"
-                                                },
-                                                modifier = Modifier.weight(1f)
+                                                }
                                             )
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(114.dp)
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .border(
+                                                    1.dp,
+                                                    if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.08f),
+                                                    RoundedCornerShape(18.dp)
+                                                )
+                                        ) {
+                                            SpotifyAsyncImage(
+                                                model = song.finalCover,
+                                                contentDescription = song.title,
+                                                contentScale = ContentScale.Crop,
+                                                shape = RoundedCornerShape(18.dp),
+                                                fallbackIconRes = R.drawable.encore_icon_track_24,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .padding(8.dp)
+                                                    .size(34.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(0xFF090A0C).copy(alpha = 0.82f))
+                                                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(
+                                                        id = if (isCurrent && isPlaying) R.drawable.encore_icon_pause_24 else R.drawable.encore_icon_play_24
+                                                    ),
+                                                    contentDescription = "Play",
+                                                    tint = if (isCurrent) appColors.primaryAccentBright else Color.White,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
                                         }
-                                        if (rowSongs.size == 1) {
-                                            Spacer(modifier = Modifier.weight(1f))
-                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text(
+                                            text = song.title,
+                                            color = if (isCurrent) appColors.primaryAccentBright else appColors.onBackground,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = song.artist,
+                                            color = appColors.onSurfaceVariant,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                             }
@@ -333,85 +435,308 @@ fun HomeScreen(
                         }
                     }
 
-                    // ─── Section 2: "Jump back in" (Horizontal Carousel if > 6 Recents) ───
-                    if (quickPicksList.size > 6) {
-                        val jumpBackInSongs = quickPicksList.drop(6)
+                    // ─── Featured Glass Card ("Up next") ───
+                    val firstShelf = homeShelves.firstOrNull()
+                    val featuredFromShelf = firstShelf?.songs?.firstOrNull()
+                    val featuredList = when {
+                        featuredFromShelf != null -> firstShelf.songs
+                        quickPicksList.size > 6 -> quickPicksList.drop(6)
+                        else -> fallbackShortcuts
+                    }
+                    val featuredSong = featuredFromShelf ?: featuredList.firstOrNull()
+                    val featuredSectionType = if (featuredFromShelf != null) HomeSectionType.SHELF else HomeSectionType.SHORTCUTS
+                    val featuredShelfIndex = if (featuredFromShelf != null) 0 else -1
+                    val featuredSourceTitle = if (featuredFromShelf != null) firstShelf.title else "Featured"
+                    if (featuredSong != null) {
                         item {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Jump back in",
-                                color = Color.White,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(vertical = 10.dp)
-                            )
-                            LazyRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                contentPadding = PaddingValues(vertical = 4.dp)
+                            val isFeaturedCurrent = currentTrack?.id == featuredSong.id
+                            val isFeaturedLiked = featuredSong.id in likedTrackIds
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 22.dp)
                             ) {
-                                items(jumpBackInSongs, key = { "jump_${it.id}" }) { song ->
+                                Text(
+                                    text = "Up next for you",
+                                    color = appColors.onBackground,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(bottom = 10.dp)
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .background(if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1A1A1C).copy(alpha = 0.95f))
+                                        .border(
+                                            1.dp,
+                                            if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.06f),
+                                            RoundedCornerShape(24.dp)
+                                        )
+                                        .clickable {
+                                            viewModel.playFromHomeSection(
+                                                song = featuredSong,
+                                                sectionType = featuredSectionType,
+                                                sectionSongs = featuredList,
+                                                shelfIndex = featuredShelfIndex,
+                                                sourceTitle = featuredSourceTitle
+                                            )
+                                        }
+                                        .padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    SpotifyAsyncImage(
+                                        model = featuredSong.finalCover,
+                                        contentDescription = featuredSong.title,
+                                        contentScale = ContentScale.Crop,
+                                        shape = RoundedCornerShape(15.dp),
+                                        fallbackIconRes = R.drawable.encore_icon_track_24,
+                                        modifier = Modifier
+                                            .size(106.dp)
+                                            .border(
+                                                1.dp,
+                                                if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.08f),
+                                                RoundedCornerShape(15.dp)
+                                            )
+                                    )
                                     Column(
                                         modifier = Modifier
-                                            .width(130.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .combinedClickable(
-                                                onClick = {
-                                                    viewModel.playFromHomeSection(
-                                                        song = song,
-                                                        sectionType = HomeSectionType.JUMP_BACK_IN,
-                                                        sectionSongs = jumpBackInSongs,
-                                                        sourceTitle = "Jump back in"
-                                                    )
-                                                },
-                                                onLongClick = {
-                                                    selectedSongForOptions = song
-                                                    songOptionsContext = "jump_back_in"
-                                                }
-                                            )
+                                            .weight(1f)
+                                            .height(106.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Box(modifier = Modifier.size(130.dp)) {
-                                            SpotifyAsyncImage(
-                                                model = song.finalCover,
-                                                contentDescription = song.title,
-                                                contentScale = ContentScale.Crop,
-                                                shape = RoundedCornerShape(8.dp),
-                                                fallbackIconRes = R.drawable.encore_icon_track_24,
-                                                modifier = Modifier.fillMaxSize()
+                                        Column {
+                                            Text(
+                                                text = "Track",
+                                                color = appColors.onSurfaceVariant,
+                                                fontSize = 11.5.sp
                                             )
+                                            Text(
+                                                text = featuredSong.title,
+                                                color = appColors.onBackground,
+                                                fontSize = 16.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = featuredSong.artist,
+                                                color = appColors.onSurfaceVariant,
+                                                fontSize = 12.5.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                com.snitrix.snitify.ui.component.AnimatedLikeButton(
+                                                    isLiked = isFeaturedLiked,
+                                                    onToggle = { viewModel.toggleLike(featuredSong) },
+                                                    showCircleBackground = true,
+                                                    hitSize = 36.dp,
+                                                    circleSize = 36.dp,
+                                                    iconSize = 16.dp
+                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(36.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (appColors.isLight) appColors.surface else Color.White.copy(alpha = 0.09f))
+                                                        .clickable {
+                                                            selectedSongForOptions = featuredSong
+                                                            songOptionsContext = "shortcuts"
+                                                        },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        painter = painterResource(id = R.drawable.encore_icon_more_android_24),
+                                                        contentDescription = "Options",
+                                                        tint = appColors.onBackground,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .height(36.dp)
+                                                    .clip(RoundedCornerShape(18.dp))
+                                                    .background(appColors.primaryAccent)
+                                                    .clickable {
+                                                        if (isFeaturedCurrent) {
+                                                            viewModel.togglePlay()
+                                                        } else {
+                                                            viewModel.playFromHomeSection(
+                                                                song = featuredSong,
+                                                                sectionType = featuredSectionType,
+                                                                sectionSongs = featuredList,
+                                                                shelfIndex = featuredShelfIndex,
+                                                                sourceTitle = featuredSourceTitle
+                                                            )
+                                                        }
+                                                    }
+                                                    .padding(horizontal = 16.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(
+                                                        id = if (isFeaturedCurrent && isPlaying) R.drawable.encore_icon_pause_24 else R.drawable.encore_icon_play_24
+                                                    ),
+                                                    contentDescription = null,
+                                                    tint = if (appColors.isLight) Color.White else Color(0xFF08130B),
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Text(
+                                                    text = if (isFeaturedCurrent && isPlaying) "Pause" else "Play",
+                                                    color = if (appColors.isLight) Color.White else Color(0xFF08130B),
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ─── Section 2: "Start listening" Elevated Glass Track List Container ───
+                    val hasJumpBackIn = quickPicksList.size > 6
+                    val startListeningSongs = when {
+                        hasJumpBackIn -> quickPicksList.drop(6)
+                        homeShelves.isNotEmpty() -> homeShelves.first().songs.take(5)
+                        else -> emptyList()
+                    }
+                    val startSectionType = if (hasJumpBackIn) HomeSectionType.JUMP_BACK_IN else HomeSectionType.SHELF
+                    val startSectionSongs = if (hasJumpBackIn) startListeningSongs else (homeShelves.firstOrNull()?.songs ?: startListeningSongs)
+                    val startShelfIndex = if (hasJumpBackIn) -1 else 0
+                    val startSourceTitle = if (hasJumpBackIn) "Jump back in" else (homeShelves.firstOrNull()?.title ?: "Start listening")
+                    if (startListeningSongs.isNotEmpty()) {
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 16.dp)
+                            ) {
+                                Text(
+                                    text = "Jump into a session based on your tastes",
+                                    color = appColors.onSurfaceVariant,
+                                    fontSize = 11.5.sp
+                                )
+                                Text(
+                                    text = "Start listening",
+                                    color = appColors.onBackground,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .background(
+                                            if (appColors.isLight) {
+                                                Brush.verticalGradient(listOf(appColors.surfaceLowest, appColors.surfaceLow))
+                                            } else {
+                                                Brush.verticalGradient(
+                                                    listOf(Color(0xFF1B1B1E), Color(0xFF171719), Color(0xFF131315))
+                                                )
+                                            }
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.05f),
+                                            RoundedCornerShape(24.dp)
+                                        )
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    startListeningSongs.forEach { song ->
+                                        val isCurrent = currentTrack?.id == song.id
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .combinedClickable(
+                                                    onClick = {
+                                                        viewModel.playFromHomeSection(
+                                                            song = song,
+                                                            sectionType = startSectionType,
+                                                            sectionSongs = startSectionSongs,
+                                                            shelfIndex = startShelfIndex,
+                                                            sourceTitle = startSourceTitle
+                                                        )
+                                                    },
+                                                    onLongClick = {
+                                                        selectedSongForOptions = song
+                                                        songOptionsContext = if (hasJumpBackIn) "jump_back_in" else "shelf"
+                                                    }
+                                                )
+                                                .padding(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Box(modifier = Modifier.size(48.dp)) {
+                                                SpotifyAsyncImage(
+                                                    model = song.finalCover,
+                                                    contentDescription = song.title,
+                                                    contentScale = ContentScale.Crop,
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    fallbackIconRes = R.drawable.encore_icon_track_24,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                                if (isCurrent && isPlaying) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .clip(RoundedCornerShape(10.dp))
+                                                            .background(Color.Black.copy(alpha = 0.55f)),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        com.snitrix.snitify.ui.component.RowVisualizer(
+                                                            isPlaying = true,
+                                                            color = appColors.primaryAccentBright
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = song.title,
+                                                    color = if (isCurrent) appColors.primaryAccentBright else appColors.onBackground,
+                                                    fontSize = 14.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = song.artist,
+                                                    color = appColors.onSurfaceVariant,
+                                                    fontSize = 12.5.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                             IconButton(
                                                 onClick = {
                                                     selectedSongForOptions = song
-                                                    songOptionsContext = "jump_back_in"
+                                                    songOptionsContext = if (hasJumpBackIn) "jump_back_in" else "shelf"
                                                 },
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .size(32.dp)
+                                                modifier = Modifier.size(32.dp)
                                             ) {
                                                 Icon(
                                                     painter = painterResource(id = R.drawable.encore_icon_more_android_24),
                                                     contentDescription = "Options",
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(18.dp)
+                                                    tint = appColors.onSurfaceVariant,
+                                                    modifier = Modifier.size(16.dp)
                                                 )
                                             }
                                         }
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Text(
-                                            text = song.title,
-                                            color = if (currentTrack?.id == song.id) SpotifyGreen else Color.White,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = song.artist,
-                                            color = SpotifyTextSubdued,
-                                            fontSize = 11.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
                                     }
                                 }
                             }
@@ -431,7 +756,7 @@ fun HomeScreen(
                             ) {
                                 Text(
                                     text = "Your favorite artists",
-                                    color = Color.White,
+                                    color = appColors.onBackground,
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -516,7 +841,7 @@ fun HomeScreen(
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Text(
                                             text = artistName,
-                                            color = Color.White,
+                                            color = appColors.onBackground,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
@@ -526,7 +851,7 @@ fun HomeScreen(
                                         )
                                         Text(
                                             text = "Artist",
-                                            color = SpotifyTextSubdued,
+                                            color = appColors.onSurfaceVariant,
                                             fontSize = 11.sp,
                                             textAlign = TextAlign.Center,
                                             modifier = Modifier.fillMaxWidth()
@@ -546,21 +871,21 @@ fun HomeScreen(
                                             modifier = Modifier
                                                 .size(110.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(0xFF242424))
-                                                .border(1.dp, Color(0x33FFFFFF), CircleShape),
+                                                .background(appColors.surface)
+                                                .border(1.dp, appColors.divider, CircleShape),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 painter = painterResource(id = R.drawable.encore_icon_plus_24),
                                                 contentDescription = "Add New",
-                                                tint = SpotifyGreen,
+                                                tint = appColors.primaryAccent,
                                                 modifier = Modifier.size(32.dp)
                                             )
                                         }
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Text(
                                             text = "Add artist",
-                                            color = Color.White,
+                                            color = appColors.onBackground,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
                                             textAlign = TextAlign.Center,
@@ -584,7 +909,7 @@ fun HomeScreen(
                         ) {
                             Text(
                                 text = "In your languages",
-                                color = Color.White,
+                                color = appColors.onBackground,
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -733,7 +1058,7 @@ fun HomeScreen(
                             ) {
                                 Text(
                                     text = shelf.title,
-                                    color = Color.White,
+                                    color = appColors.onBackground,
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -764,12 +1089,21 @@ fun HomeScreen(
                                                 }
                                             )
                                     ) {
-                                        Box(modifier = Modifier.size(135.dp)) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(135.dp)
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .border(
+                                                    1.dp,
+                                                    if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.08f),
+                                                    RoundedCornerShape(18.dp)
+                                                )
+                                        ) {
                                             SpotifyAsyncImage(
                                                 model = song.finalCover,
                                                 contentDescription = song.title,
                                                 contentScale = ContentScale.Crop,
-                                                shape = RoundedCornerShape(8.dp),
+                                                shape = RoundedCornerShape(18.dp),
                                                 fallbackIconRes = R.drawable.encore_icon_track_24,
                                                 modifier = Modifier.fillMaxSize()
                                             )
@@ -793,7 +1127,7 @@ fun HomeScreen(
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Text(
                                             text = song.title,
-                                            color = if (currentTrack?.id == song.id) SpotifyGreen else Color.White,
+                                            color = if (currentTrack?.id == song.id) appColors.primaryAccent else appColors.onBackground,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
@@ -801,7 +1135,7 @@ fun HomeScreen(
                                         )
                                         Text(
                                             text = song.artist,
-                                            color = SpotifyTextSubdued,
+                                            color = appColors.onSurfaceVariant,
                                             fontSize = 11.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -829,7 +1163,7 @@ fun HomeScreen(
         val targetArtist = artistForOptions!!
         ModalBottomSheet(
             onDismissRequest = { artistForOptions = null },
-            containerColor = BackgroundBlack,
+            containerColor = if (appColors.isLight) appColors.surfaceLowest else BackgroundBlack,
             scrimColor = Color.Black.copy(alpha = 0.5f),
             contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) },
             dragHandle = {
@@ -938,7 +1272,7 @@ fun HomeScreen(
         val targetLang = languageForOptions!!
         ModalBottomSheet(
             onDismissRequest = { languageForOptions = null },
-            containerColor = BackgroundBlack,
+            containerColor = if (appColors.isLight) appColors.surfaceLowest else BackgroundBlack,
             scrimColor = Color.Black.copy(alpha = 0.5f),
             contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) },
             dragHandle = {
@@ -1096,11 +1430,12 @@ private fun SpotifyShortcutCard(
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val cardColors = LocalAppThemeColors.current
     Box(
         modifier = modifier
             .height(56.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .background(Color(0xFF282828))
+            .clip(RoundedCornerShape(if (cardColors.isLight) 12.dp else 4.dp))
+            .background(if (cardColors.isLight) cardColors.surface else Color(0xFF282828))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onMoreClick
@@ -1114,14 +1449,14 @@ private fun SpotifyShortcutCard(
                 model = song.finalCover,
                 contentDescription = song.title,
                 contentScale = ContentScale.Crop,
-                shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp),
+                shape = RoundedCornerShape(topStart = if (cardColors.isLight) 12.dp else 4.dp, bottomStart = if (cardColors.isLight) 12.dp else 4.dp),
                 fallbackIconRes = R.drawable.encore_icon_track_24,
                 modifier = Modifier.size(56.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = song.title,
-                color = if (isCurrent) SpotifyGreen else Color.White,
+                color = if (isCurrent) cardColors.primaryAccent else cardColors.onBackground,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
@@ -1139,13 +1474,13 @@ private fun SpotifyShortcutCard(
                     if (isPlaying) {
                         com.snitrix.snitify.ui.component.RowVisualizer(
                             isPlaying = true,
-                            color = SpotifyGreen
+                            color = cardColors.primaryAccent
                         )
                     } else {
                         Icon(
                             painter = painterResource(id = R.drawable.encore_icon_play_24),
                             contentDescription = "Playing",
-                            tint = SpotifyGreen,
+                            tint = cardColors.primaryAccent,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -1160,7 +1495,7 @@ private fun SpotifyShortcutCard(
                 Icon(
                     painter = painterResource(id = R.drawable.encore_icon_more_android_24),
                     contentDescription = "More",
-                    tint = SpotifyTextSubdued,
+                    tint = cardColors.onSurfaceVariant,
                     modifier = Modifier.size(16.dp)
                 )
             }

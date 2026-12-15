@@ -41,7 +41,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -94,6 +97,7 @@ import dev.chrisbanes.haze.haze
 import dev.chrisbanes.haze.hazeChild
 
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
     viewModel: MusicViewModel,
@@ -116,6 +120,8 @@ fun MainScreen(
     var searchScreenMode by remember { mutableStateOf(SearchScreenMode.GLOBAL) }
     var activeSearchPlaylistId by remember { mutableStateOf<Long?>(null) }
     var settingsInitialSubScreen by remember { mutableStateOf(SettingsSubScreen.MAIN) }
+    var showQuickCreateSheet by remember { mutableStateOf(false) }
+    var showQuickCreatePlaylistDialog by remember { mutableStateOf(false) }
 
     // Internal sub-navigation for list screens
     var activeListTitle by remember { mutableStateOf<String?>(null) }
@@ -420,25 +426,32 @@ fun MainScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                .height(56.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(SpotifyCardGrey)
-                                .border(0.5.dp, Color(0x22FFFFFF), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 14.dp, vertical = 2.dp)
+                                .height(62.dp)
+                                .clip(RoundedCornerShape(31.dp))
+                                .background(
+                                    if (appColors.isLight) appColors.surfaceLowest.copy(alpha = 0.94f)
+                                    else Color(0xFF1E1E21).copy(alpha = 0.88f)
+                                )
+                                .border(
+                                    1.dp,
+                                    if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.13f),
+                                    RoundedCornerShape(31.dp)
+                                )
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(start = 8.dp, end = 4.dp),
+                                    .padding(start = 9.dp, end = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // Left: Album cover (42dp x 42dp, 4dp rounded corners)
+                                // Left: Concentric circular album cover
                                 SpotifyAsyncImage(
                                     model = track.finalCover,
                                     contentDescription = "Cover",
                                     contentScale = ContentScale.Crop,
-                                    shape = RoundedCornerShape(4.dp),
-                                    modifier = Modifier.size(42.dp)
+                                    shape = CircleShape,
+                                    modifier = Modifier.size(44.dp)
                                 )
 
                                 Spacer(modifier = Modifier.width(10.dp))
@@ -506,7 +519,7 @@ fun MainScreen(
                                     ) {
                                         Text(
                                             text = track.title,
-                                            color = Color.White,
+                                            color = appColors.onBackground,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
@@ -515,7 +528,7 @@ fun MainScreen(
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = track.artist,
-                                            color = SpotifyTextSubdued,
+                                            color = appColors.onSurfaceVariant,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Normal,
                                             maxLines = 1,
@@ -524,27 +537,14 @@ fun MainScreen(
                                     }
                                 }
 
-                                // Right Action 1: Heart (Favourite) Button
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null
-                                        ) {
-                                            viewModel.toggleLike(track)
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        painter = painterResource(
-                                            id = if (isLiked) R.drawable.encore_icon_heart_active_24 else R.drawable.encore_icon_heart_24
-                                        ),
-                                        contentDescription = "Like",
-                                        tint = if (isLiked) SpotifyGreen else Color.White,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
+                                // Right Action 1: Heart (Favourite) Button with Like/Unlike Effect
+                                com.snitrix.snitify.ui.component.AnimatedLikeButton(
+                                    isLiked = isLiked,
+                                    onToggle = { viewModel.toggleLike(track) },
+                                    showCircleBackground = false,
+                                    hitSize = 42.dp,
+                                    iconSize = 22.dp
+                                )
 
                                 // Right Action 2: Play/Pause Button
                                 Box(
@@ -562,14 +562,14 @@ fun MainScreen(
                                     if (isCurrentlyLoading) {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(34.dp),
-                                            color = SpotifyGreen,
-                                            trackColor = SpotifyGreen.copy(alpha = 0.2f),
+                                            color = appColors.primaryAccent,
+                                            trackColor = appColors.primaryAccent.copy(alpha = 0.2f),
                                             strokeWidth = 2.dp
                                         )
                                         Icon(
                                             painter = painterResource(id = R.drawable.encore_icon_pause_24),
                                             contentDescription = "Pause",
-                                            tint = Color.White,
+                                            tint = appColors.onBackground,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     } else {
@@ -578,155 +578,258 @@ fun MainScreen(
                                                 id = if (isPlaying) R.drawable.encore_icon_pause_24 else R.drawable.encore_icon_play_24
                                             ),
                                             contentDescription = "Play/Pause",
-                                            tint = Color.White,
+                                            tint = appColors.onBackground,
                                             modifier = Modifier.size(26.dp)
                                         )
                                     }
                                 }
                             }
 
-                            // Bottom 2dp Thin Progress Bar across the card
+                            // Bottom 2dp Thin Progress Bar inset within the pill's flat bottom edge
                             Box(
                                 modifier = Modifier
-                                    .align(Alignment.BottomStart)
+                                    .align(Alignment.BottomCenter)
                                     .fillMaxWidth()
+                                    .padding(horizontal = 24.dp)
                                     .height(2.dp)
-                                    .background(Color(0x33FFFFFF))
+                                    .clip(RoundedCornerShape(1.dp))
+                                    .background(appColors.divider)
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxHeight()
                                         .fillMaxWidth(progressFraction)
-                                        .background(Color.White)
+                                        .background(appColors.primaryAccentBright)
                                 )
                             }
                         }
                     }
                 }
 
-                // ─── Spotify Standard 3-Tab Bottom Navigation Bar ───
-                Column(
+                // ─── Floating Liquid-Glass Bottom Navigation Dock & Pearl '+' Button ───
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(SpotifyBlack)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    appColors.background.copy(alpha = 0.85f),
+                                    appColors.background
+                                )
+                            )
+                        )
                         .navigationBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
-                    // Top 0.5dp divider
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(0.5.dp)
-                            .background(Color(0xFF282828))
-                    )
-
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceAround
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(11.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Tab 1: Home
-                        val isHomeActive = activeTab == "home" && !showSearchScreen
-                        Column(
+                        // Main Frosted Liquid Glass Tab Bar Pill
+                        Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxHeight()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
-                                    activeListTitle = null
-                                    viewModel.selectLibraryCategory(null)
-                                    viewModel.selectPlaylist(null)
-                                    viewModel.selectTab("home")
-                                    showSearchScreen = false
-                                },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                                .height(62.dp)
+                                .clip(RoundedCornerShape(31.dp))
+                                .background(
+                                    if (appColors.isLight) appColors.surfaceLowest.copy(alpha = 0.94f)
+                                    else Color(0xFF1E1E21).copy(alpha = 0.88f)
+                                )
+                                .border(
+                                    1.dp,
+                                    if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.13f),
+                                    RoundedCornerShape(31.dp)
+                                )
+                                .padding(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                painter = painterResource(
-                                    id = if (isHomeActive) R.drawable.encore_icon_home_active_24 else R.drawable.encore_icon_home_24
-                                ),
-                                contentDescription = "Home",
-                                tint = if (isHomeActive) Color.White else SpotifyTextSubdued,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = "Home",
-                                color = if (isHomeActive) Color.White else SpotifyTextSubdued,
-                                fontSize = 10.sp,
-                                fontWeight = if (isHomeActive) FontWeight.Bold else FontWeight.Normal
-                            )
+                            // Tab 1: Home
+                            val isHomeActive = activeTab == "home" && !showSearchScreen
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(26.dp))
+                                    .then(
+                                        if (isHomeActive) {
+                                            Modifier
+                                                .background(
+                                                    if (appColors.isLight) appColors.primaryAccent.copy(alpha = 0.14f)
+                                                    else Color.White.copy(alpha = 0.14f)
+                                                )
+                                                .border(
+                                                    1.dp,
+                                                    if (appColors.isLight) appColors.primaryAccent.copy(alpha = 0.22f)
+                                                    else Color.White.copy(alpha = 0.08f),
+                                                    RoundedCornerShape(26.dp)
+                                                )
+                                        } else Modifier
+                                    )
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        activeListTitle = null
+                                        viewModel.selectLibraryCategory(null)
+                                        viewModel.selectPlaylist(null)
+                                        viewModel.selectTab("home")
+                                        showSearchScreen = false
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (isHomeActive) R.drawable.encore_icon_home_active_24 else R.drawable.encore_icon_home_24
+                                    ),
+                                    contentDescription = "Home",
+                                    tint = if (isHomeActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Home",
+                                    color = if (isHomeActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (isHomeActive) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                            }
+
+                            // Tab 2: Search
+                            val isSearchActive = activeTab == "search" || showSearchScreen
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(26.dp))
+                                    .then(
+                                        if (isSearchActive) {
+                                            Modifier
+                                                .background(
+                                                    if (appColors.isLight) appColors.primaryAccent.copy(alpha = 0.14f)
+                                                    else Color.White.copy(alpha = 0.14f)
+                                                )
+                                                .border(
+                                                    1.dp,
+                                                    if (appColors.isLight) appColors.primaryAccent.copy(alpha = 0.22f)
+                                                    else Color.White.copy(alpha = 0.08f),
+                                                    RoundedCornerShape(26.dp)
+                                                )
+                                        } else Modifier
+                                    )
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        activeListTitle = null
+                                        viewModel.selectLibraryCategory(null)
+                                        viewModel.selectPlaylist(null)
+                                        showSearchScreen = false
+                                        viewModel.selectTab("search")
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (isSearchActive) R.drawable.encore_icon_search_active_24 else R.drawable.encore_icon_search_24
+                                    ),
+                                    contentDescription = "Search",
+                                    tint = if (isSearchActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Search",
+                                    color = if (isSearchActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (isSearchActive) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                            }
+
+                            // Tab 3: Your Library
+                            val isLibraryActive = activeTab == "library" && !showSearchScreen
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(26.dp))
+                                    .then(
+                                        if (isLibraryActive) {
+                                            Modifier
+                                                .background(
+                                                    if (appColors.isLight) appColors.primaryAccent.copy(alpha = 0.14f)
+                                                    else Color.White.copy(alpha = 0.14f)
+                                                )
+                                                .border(
+                                                    1.dp,
+                                                    if (appColors.isLight) appColors.primaryAccent.copy(alpha = 0.22f)
+                                                    else Color.White.copy(alpha = 0.08f),
+                                                    RoundedCornerShape(26.dp)
+                                                )
+                                        } else Modifier
+                                    )
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        showSearchScreen = false
+                                        activeListTitle = null
+                                        viewModel.selectTab("library")
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_eis_your_library),
+                                    contentDescription = "Your Library",
+                                    tint = if (isLibraryActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Your Library",
+                                    color = if (isLibraryActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (isLibraryActive) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1
+                                )
+                            }
                         }
 
-                        // Tab 2: Search
-                        val isSearchActive = activeTab == "search" || showSearchScreen
-                        Column(
+                        // Floating Pearl-White Liquid Glass '+' Action Button
+                        Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
-                                    activeListTitle = null
-                                    viewModel.selectLibraryCategory(null)
-                                    viewModel.selectPlaylist(null)
-                                    showSearchScreen = false
-                                    viewModel.selectTab("search")
-                                },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                                .size(62.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (appColors.isLight) {
+                                        Brush.verticalGradient(listOf(appColors.primaryAccentBright, appColors.primaryAccent))
+                                    } else {
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                Color(0xFFFFFFFF),
+                                                Color(0xFFF2F2F5),
+                                                Color(0xFFE1E2E6)
+                                            )
+                                        )
+                                    }
+                                )
+                                .border(
+                                    1.dp,
+                                    if (appColors.isLight) appColors.primaryAccent else Color.White.copy(alpha = 0.85f),
+                                    CircleShape
+                                )
+                                .clickable { showQuickCreateSheet = true },
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                painter = painterResource(
-                                    id = if (isSearchActive) R.drawable.encore_icon_search_active_24 else R.drawable.encore_icon_search_24
-                                ),
-                                contentDescription = "Search",
-                                tint = if (isSearchActive) Color.White else SpotifyTextSubdued,
+                                painter = painterResource(id = R.drawable.encore_icon_plus_24),
+                                contentDescription = "Create",
+                                tint = if (appColors.isLight) Color.White else Color(0xFF141416),
                                 modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = "Search",
-                                color = if (isSearchActive) Color.White else SpotifyTextSubdued,
-                                fontSize = 10.sp,
-                                fontWeight = if (isSearchActive) FontWeight.Bold else FontWeight.Normal
-                            )
-                        }
-
-                        // Tab 3: Your Library
-                        val isLibraryActive = activeTab == "library" && !showSearchScreen
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
-                                    showSearchScreen = false
-                                    activeListTitle = null
-                                    viewModel.selectTab("library")
-                                },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_eis_your_library),
-                                contentDescription = "Your Library",
-                                tint = if (isLibraryActive) Color.White else SpotifyTextSubdued,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = "Your Library",
-                                color = if (isLibraryActive) Color.White else SpotifyTextSubdued,
-                                fontSize = 10.sp,
-                                fontWeight = if (isLibraryActive) FontWeight.Bold else FontWeight.Normal
                             )
                         }
                     }
@@ -744,7 +847,7 @@ fun MainScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF121212))
+                    .background(appColors.background)
             ) {
                 NowPlayingScreen(
                     viewModel = viewModel,
@@ -831,6 +934,160 @@ fun MainScreen(
             com.snitrix.snitify.ui.component.ImportProgressDialog(
                 state = state,
                 onCancel = { viewModel.cancelImport() }
+            )
+        }
+
+        // Quick Create Action Sheet (from floating '+' dock button) matching other sheets
+        if (showQuickCreateSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showQuickCreateSheet = false },
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF181818),
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                scrimColor = Color.Black.copy(alpha = 0.55f),
+                tonalElevation = 0.dp,
+                dragHandle = {
+                    Box(
+                        modifier = Modifier
+                            .padding(vertical = 10.dp)
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (appColors.isLight) appColors.divider else Color(0xFF555555))
+                    )
+                }
+            ) {
+                com.snitrix.snitify.ui.component.TransparentSystemBarsForDialog()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Create",
+                            color = appColors.onBackground,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Done",
+                            color = appColors.onSurfaceVariant,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showQuickCreateSheet = false }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (appColors.isLight) appColors.surface else Color(0xFF282828))
+                            .clickable {
+                                showQuickCreateSheet = false
+                                showQuickCreatePlaylistDialog = true
+                            }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(appColors.primaryAccent.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.encore_icon_plus_24),
+                                contentDescription = null,
+                                tint = appColors.primaryAccentBright,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "Playlist",
+                                color = appColors.onBackground,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "Build a playlist with your favorite tracks",
+                                color = appColors.onSurfaceVariant,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (appColors.isLight) appColors.surface else Color(0xFF282828))
+                            .clickable {
+                                showQuickCreateSheet = false
+                                showSearchScreen = false
+                                activeListTitle = null
+                                viewModel.selectLibraryCategory(null)
+                                viewModel.selectPlaylist(null)
+                                viewModel.selectTab("search")
+                            }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(if (appColors.isLight) appColors.surfaceHigh else Color.White.copy(alpha = 0.1f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.encore_icon_search_24),
+                                contentDescription = null,
+                                tint = appColors.onBackground,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "Discover Music",
+                                color = appColors.onBackground,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "Search songs, artists, and genres",
+                                color = appColors.onSurfaceVariant,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showQuickCreatePlaylistDialog) {
+            com.snitrix.snitify.ui.component.EditPlaylistBottomSheet(
+                isCreateMode = true,
+                onSave = { newName, logoPath ->
+                    viewModel.createPlaylist(newName, logoPath)
+                    showQuickCreatePlaylistDialog = false
+                    showSearchScreen = false
+                    viewModel.selectTab("library")
+                },
+                onDismiss = { showQuickCreatePlaylistDialog = false }
             )
         }
     }
