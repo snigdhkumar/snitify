@@ -21,9 +21,37 @@ data class Playlist(
     val logoPath: String?
 )
 
+data class TopArtistStat(
+    val artist: String,
+    val thumbnail: String,
+    val playCount: Int,
+    val totalMs: Long
+)
+
+data class MonthlyListeningStats(
+    val totalListenedMs: Long,
+    val playCount: Int,
+    val topArtist: String?,
+    val streakDays: Int,
+    val topArtists: List<TopArtistStat>
+)
+
+data class EpisodeProgress(
+    val episodeId: String,
+    val positionMs: Long,
+    val durationMs: Long
+)
+
+data class FollowedPodcast(
+    val id: String,
+    val title: String,
+    val author: String,
+    val thumbnail: String
+)
+
 object DatabaseManager {
     private const val DATABASE_NAME = "metrolist.db"
-    private const val DATABASE_VERSION = 6
+    private const val DATABASE_VERSION = 7
 
     private var dbHelper: DatabaseHelper? = null
     private var isPrivateSessionActive: () -> Boolean = { false }
@@ -549,6 +577,37 @@ object DatabaseManager {
                     cached_at     INTEGER NOT NULL
                 )
             """.trimIndent())
+
+            db.execSQL("""
+                CREATE TABLE IF NOT EXISTS listening_log (
+                    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                    track_id    TEXT NOT NULL,
+                    title       TEXT NOT NULL,
+                    artist      TEXT NOT NULL,
+                    thumbnail   TEXT NOT NULL DEFAULT '',
+                    listened_ms INTEGER NOT NULL DEFAULT 0,
+                    played_at   INTEGER NOT NULL
+                )
+            """.trimIndent())
+
+            db.execSQL("""
+                CREATE TABLE IF NOT EXISTS episode_progress (
+                    episode_id  TEXT PRIMARY KEY,
+                    position_ms INTEGER NOT NULL DEFAULT 0,
+                    duration_ms INTEGER NOT NULL DEFAULT 0,
+                    updated_at  INTEGER NOT NULL
+                )
+            """.trimIndent())
+
+            db.execSQL("""
+                CREATE TABLE IF NOT EXISTS followed_podcasts (
+                    podcast_id  TEXT PRIMARY KEY,
+                    title       TEXT NOT NULL,
+                    author      TEXT NOT NULL DEFAULT '',
+                    thumbnail   TEXT NOT NULL DEFAULT '',
+                    followed_at INTEGER NOT NULL
+                )
+            """.trimIndent())
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -573,6 +632,240 @@ object DatabaseManager {
                     )
                 """.trimIndent())
             }
+            if (oldVersion < 7) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS listening_log (
+                        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                        track_id    TEXT NOT NULL,
+                        title       TEXT NOT NULL,
+                        artist      TEXT NOT NULL,
+                        thumbnail   TEXT NOT NULL DEFAULT '',
+                        listened_ms INTEGER NOT NULL DEFAULT 0,
+                        played_at   INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS episode_progress (
+                        episode_id  TEXT PRIMARY KEY,
+                        position_ms INTEGER NOT NULL DEFAULT 0,
+                        duration_ms INTEGER NOT NULL DEFAULT 0,
+                        updated_at  INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS followed_podcasts (
+                        podcast_id  TEXT PRIMARY KEY,
+                        title       TEXT NOT NULL,
+                        author      TEXT NOT NULL DEFAULT '',
+                        thumbnail   TEXT NOT NULL DEFAULT '',
+                        followed_at INTEGER NOT NULL
+                    )
+                """.trimIndent())
+            }
         }
+    }
+
+    // ─── Listening Stats ──────────────────────────────────────────────────────
+
+    fun recordListeningEvent(song: Song, listenedMs: Long) {
+        if (dbHelper == null || isPrivateSessionActive() || listenedMs < 5_000L) return
+        val values = ContentValues().apply {
+            put("track_id", song.id)
+            put("title", song.title)
+            put("artist", song.artist.ifBlank { "Unknown Artist" })
+            put("thumbnail", song.coverUrl)
+            put("listened_ms", listenedMs.coerceAtLeast(0L))
+            put("played_at", System.currentTimeMillis())
+        }
+        db.insert("listening_log", null, values)
+    }
+
+    fun getMonthlyListeningStats(): MonthlyListeningStats {
+        if (dbHelper == null) {
+            return MonthlyListeningStats(0L, 0, null, 0, emptyList())
+        }
+        val cal = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.DAY_OF_MONTH, 1)
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val monthStartMs = cal.timeInMillis
+
+        var totalMs = 0L
+        var playCount = 0
+        val artistAgg = mutableMapOf<String, Triple<Int, Long, String>>()
+
+        val cursor = db.query(
+            "listening_log",
+            arrayOf("artist", "thumbnail", "listened_ms"),
+            "played_at >= ?",
+            arrayOf(monthStartMs.toString()),
+            null,
+            null,
+            null
+        )
+        if (cursor.moveToFirst()) {
+            do {
+                val rawArtist = cursor.getString(0) ?: "Unknown Artist"
+                val primaryArtist = rawArtist.split(",", "&").firstOrNull()?.trim().orEmpty()
+                    .ifBlank { "Unknown Artist" }
+                val thumb = cursor.getString(1) ?: ""
+                val ms = cursor.getLong(2)
+                totalMs += ms
+                playCount += 1
+                val existing = artistAgg[primaryArtist]
+                val nextCount = (existing?.first ?: 0) + 1
+                val nextMs = (existing?.second ?: 0L) + ms
+                val nextThumb = existing?.third?.takeIf { it.isNotBlank() } ?: thumb
+                artistAgg[primaryArtist] = Triple(nextCount, nextMs, nextThumb)
+            } while (cursor.moveToNext())
+        }
+        cursor.close()
+
+        val topArtists = artistAgg.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Triple<Int, Long, String>>> { it.value.first }
+                .thenByDescending { it.value.second })
+            .take(8)
+            .map { (artist, stats) ->
+                TopArtistStat(
+                    artist = artist,
+                    thumbnail = stats.third,
+                    playCount = stats.first,
+                    totalMs = stats.second
+                )
+            }
+
+        // Compute consecutive-day streak up to today/yesterday
+        val dayCursor = db.rawQuery(
+            "SELECT DISTINCT date(played_at / 1000, 'unixepoch', 'localtime') AS d FROM listening_log ORDER BY d DESC",
+            null
+        )
+        val dates = mutableListOf<String>()
+        if (dayCursor.moveToFirst()) {
+            do {
+                dayCursor.getString(0)?.let { dates.add(it) }
+            } while (dayCursor.moveToNext())
+        }
+        dayCursor.close()
+
+        val streakDays = computeStreakDays(dates)
+        return MonthlyListeningStats(
+            totalListenedMs = totalMs,
+            playCount = playCount,
+            topArtist = topArtists.firstOrNull()?.artist,
+            streakDays = streakDays,
+            topArtists = topArtists
+        )
+    }
+
+    internal fun computeStreakDays(sortedDescIsoDates: List<String>): Int {
+        if (sortedDescIsoDates.isEmpty()) return 0
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val todayCal = java.util.Calendar.getInstance()
+        val todayStr = fmt.format(todayCal.time)
+        todayCal.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        val yesterdayStr = fmt.format(todayCal.time)
+
+        val startStr = when {
+            sortedDescIsoDates.first() == todayStr -> todayStr
+            sortedDescIsoDates.first() == yesterdayStr -> yesterdayStr
+            else -> return 0
+        }
+
+        val checkCal = java.util.Calendar.getInstance().apply {
+            time = fmt.parse(startStr) ?: return 0
+        }
+        var streak = 0
+        val dateSet = sortedDescIsoDates.toHashSet()
+        while (dateSet.contains(fmt.format(checkCal.time))) {
+            streak++
+            checkCal.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        }
+        return streak
+    }
+
+    // ─── Podcast Progress & Followed Shows ────────────────────────────────────
+
+    fun saveEpisodeProgress(episodeId: String, positionMs: Long, durationMs: Long) {
+        if (dbHelper == null) return
+        val values = ContentValues().apply {
+            put("episode_id", episodeId)
+            put("position_ms", positionMs.coerceAtLeast(0L))
+            put("duration_ms", durationMs.coerceAtLeast(0L))
+            put("updated_at", System.currentTimeMillis())
+        }
+        db.insertWithOnConflict("episode_progress", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun getEpisodeProgress(episodeId: String): EpisodeProgress? {
+        if (dbHelper == null) return null
+        val cursor = db.query(
+            "episode_progress",
+            arrayOf("position_ms", "duration_ms"),
+            "episode_id = ?",
+            arrayOf(episodeId),
+            null,
+            null,
+            null
+        )
+        val result = if (cursor.moveToFirst()) {
+            EpisodeProgress(
+                episodeId = episodeId,
+                positionMs = cursor.getLong(0),
+                durationMs = cursor.getLong(1)
+            )
+        } else null
+        cursor.close()
+        return result
+    }
+
+    fun followPodcast(podcastId: String, title: String, author: String, thumbnail: String) {
+        if (dbHelper == null) return
+        val values = ContentValues().apply {
+            put("podcast_id", podcastId)
+            put("title", title)
+            put("author", author)
+            put("thumbnail", thumbnail)
+            put("followed_at", System.currentTimeMillis())
+        }
+        db.insertWithOnConflict("followed_podcasts", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun unfollowPodcast(podcastId: String) {
+        if (dbHelper == null) return
+        db.delete("followed_podcasts", "podcast_id = ?", arrayOf(podcastId))
+    }
+
+    fun isPodcastFollowed(podcastId: String): Boolean {
+        if (dbHelper == null) return false
+        val cursor = db.rawQuery(
+            "SELECT 1 FROM followed_podcasts WHERE podcast_id = ? LIMIT 1",
+            arrayOf(podcastId)
+        )
+        val exists = cursor.moveToFirst()
+        cursor.close()
+        return exists
+    }
+
+    fun getFollowedPodcasts(): List<FollowedPodcast> {
+        val list = mutableListOf<FollowedPodcast>()
+        if (dbHelper == null) return list
+        val cursor = db.query("followed_podcasts", null, null, null, null, null, "followed_at DESC")
+        if (cursor.moveToFirst()) {
+            do {
+                list.add(
+                    FollowedPodcast(
+                        id = cursor.getString(cursor.getColumnIndexOrThrow("podcast_id")),
+                        title = cursor.getString(cursor.getColumnIndexOrThrow("title")),
+                        author = cursor.getString(cursor.getColumnIndexOrThrow("author")),
+                        thumbnail = cursor.getString(cursor.getColumnIndexOrThrow("thumbnail"))
+                    )
+                )
+            } while (cursor.moveToNext())
+        }
+        cursor.close()
+        return list
     }
 }

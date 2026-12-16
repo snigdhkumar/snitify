@@ -108,6 +108,19 @@ class PlaybackService : MediaSessionService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureForegroundChannelExists()
+        when (intent?.action) {
+            ACTION_STOP_SERVICE -> {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                nm.cancel(NOTIFICATION_ID)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_DETACH_FOREGROUND -> {
+                stopForeground(STOP_FOREGROUND_DETACH)
+                return START_NOT_STICKY
+            }
+        }
         if (intent?.action == ACTION_PROMOTE_FOREGROUND || PlaybackManager.isPlayRequested) {
             val mediaNotif = latestMediaNotification
             if (mediaNotif != null) {
@@ -193,5 +206,7 @@ class PlaybackService : MediaSessionService() {
         const val CHANNEL_ID = "metrolist_playback_channel"
         const val NOTIFICATION_ID = 1001
         const val ACTION_PROMOTE_FOREGROUND = "com.snitrix.snitify.PROMOTE_FOREGROUND"
+        const val ACTION_STOP_SERVICE = "com.snitrix.snitify.STOP_PLAYBACK_SERVICE"
+        const val ACTION_DETACH_FOREGROUND = "com.snitrix.snitify.DETACH_FOREGROUND"
     }
 }

@@ -1,6 +1,9 @@
 package com.snitrix.snitify.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.Image
@@ -8,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -103,6 +108,9 @@ fun HomeScreen(
     onOpenArtistSelection: () -> Unit = {},
     onOpenLanguageSelection: () -> Unit = {},
     onOpenNotifications: () -> Unit = {},
+    onNavigateToArtist: (String) -> Unit = { title -> onNavigateToTrackList(title, emptyList()) },
+    onNavigateToLanguage: (languageName: String, bannerUrl: String?) -> Unit = { lang, _ -> onNavigateToTrackList("$lang Hits", emptyList()) },
+    onOpenPodcasts: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val currentTrack by viewModel.currentTrack.collectAsState()
@@ -236,24 +244,49 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
+                var chipDragOffset by remember { mutableStateOf(0f) }
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .pointerInput(Unit) {
+                            detectHorizontalDragGestures(
+                                onDragEnd = {
+                                    if (chipDragOffset > 28f && selectedFilterChip == "All") {
+                                        selectedFilterChip = "Music"
+                                    } else if (chipDragOffset < -28f && selectedFilterChip == "Music") {
+                                        selectedFilterChip = "All"
+                                    }
+                                    chipDragOffset = 0f
+                                },
+                                onHorizontalDrag = { _, dragAmount ->
+                                    chipDragOffset += dragAmount
+                                }
+                            )
+                        },
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    listOf("All", "Music").forEach { chip ->
+                    listOf("All", "Music", "Podcasts").forEach { chip ->
                         val isSelected = selectedFilterChip == chip
-                        val pillBg = when {
-                            isSelected && appColors.isLight -> appColors.primaryAccent
-                            isSelected -> Color.White
-                            appColors.isLight -> appColors.surface
-                            else -> Color.White.copy(alpha = 0.11f)
-                        }
-                        val pillTextColor = when {
-                            isSelected && appColors.isLight -> Color.White
-                            isSelected -> Color(0xFF121212)
-                            else -> appColors.onBackground
-                        }
+                        val pillBg by animateColorAsState(
+                            targetValue = when {
+                                isSelected && appColors.isLight -> appColors.primaryAccent
+                                isSelected -> Color.White
+                                appColors.isLight -> appColors.surface
+                                else -> Color.White.copy(alpha = 0.11f)
+                            },
+                            animationSpec = tween(220),
+                            label = "home_chip_bg"
+                        )
+                        val pillTextColor by animateColorAsState(
+                            targetValue = when {
+                                isSelected && appColors.isLight -> Color.White
+                                isSelected -> Color(0xFF121212)
+                                else -> appColors.onBackground
+                            },
+                            animationSpec = tween(220),
+                            label = "home_chip_text"
+                        )
                         Box(
                             modifier = Modifier
                                 .height(36.dp)
@@ -268,7 +301,13 @@ fun HomeScreen(
                                         )
                                     } else Modifier
                                 )
-                                .clickable { selectedFilterChip = chip }
+                                .clickable {
+                                    if (chip == "Podcasts") {
+                                        onOpenPodcasts()
+                                    } else {
+                                        selectedFilterChip = chip
+                                    }
+                                }
                                 .padding(horizontal = 16.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -618,6 +657,10 @@ fun HomeScreen(
                     val startSourceTitle = if (hasJumpBackIn) "Jump back in" else (homeShelves.firstOrNull()?.title ?: "Start listening")
                     if (startListeningSongs.isNotEmpty()) {
                         item {
+                            var visibleStartCount by remember(startListeningSongs.size) { mutableStateOf(4) }
+                            val displayedStartSongs = remember(startListeningSongs, visibleStartCount) {
+                                startListeningSongs.take(visibleStartCount)
+                            }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -638,6 +681,7 @@ fun HomeScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .animateContentSize(animationSpec = tween(260))
                                         .clip(RoundedCornerShape(24.dp))
                                         .background(
                                             if (appColors.isLight) {
@@ -656,7 +700,7 @@ fun HomeScreen(
                                         .padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    startListeningSongs.forEach { song ->
+                                    displayedStartSongs.forEach { song ->
                                         val isCurrent = currentTrack?.id == song.id
                                         Row(
                                             modifier = Modifier
@@ -738,6 +782,39 @@ fun HomeScreen(
                                             }
                                         }
                                     }
+
+                                    if (startListeningSongs.size > 4) {
+                                        val canShowMore = visibleStartCount < startListeningSongs.size
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 4.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(
+                                                    if (appColors.isLight) appColors.surface else Color.White.copy(alpha = 0.06f)
+                                                )
+                                                .clickable {
+                                                    visibleStartCount = if (canShowMore) {
+                                                        (visibleStartCount + 5).coerceAtMost(startListeningSongs.size)
+                                                    } else {
+                                                        4
+                                                    }
+                                                }
+                                                .padding(vertical = 9.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = if (canShowMore) {
+                                                    "Show more (${startListeningSongs.size - visibleStartCount} left)"
+                                                } else {
+                                                    "Show less"
+                                                },
+                                                color = appColors.primaryAccent,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -813,7 +890,7 @@ fun HomeScreen(
                                             .width(110.dp)
                                             .combinedClickable(
                                                 onClick = {
-                                                    onNavigateToTrackList(artistName, emptyList())
+                                                    onNavigateToArtist(artistName)
                                                 },
                                                 onLongClick = {
                                                     artistForOptions = artistName
@@ -957,7 +1034,7 @@ fun HomeScreen(
                                             .clip(RoundedCornerShape(12.dp))
                                             .combinedClickable(
                                                 onClick = {
-                                                    onNavigateToTrackList(feedTitle, emptyList())
+                                                    onNavigateToLanguage(languageName, languageImagesMap[languageName])
                                                 },
                                                 onLongClick = {
                                                     languageForOptions = languageName
@@ -1200,7 +1277,7 @@ fun HomeScreen(
                         .clickable {
                             val artist = targetArtist
                             artistForOptions = null
-                            onNavigateToTrackList(artist, emptyList())
+                            onNavigateToArtist(artist)
                         }
                         .padding(vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -1221,7 +1298,7 @@ fun HomeScreen(
                         .clickable {
                             val artist = targetArtist
                             artistForOptions = null
-                            onNavigateToTrackList(artist, emptyList())
+                            onNavigateToArtist(artist)
                         }
                         .padding(vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -1309,7 +1386,7 @@ fun HomeScreen(
                         .clickable {
                             val lang = targetLang
                             languageForOptions = null
-                            onNavigateToTrackList("$lang Hits", emptyList())
+                            onNavigateToLanguage(lang, languageImagesMap[lang])
                         }
                         .padding(vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -1330,7 +1407,7 @@ fun HomeScreen(
                         .clickable {
                             val lang = targetLang
                             languageForOptions = null
-                            onNavigateToTrackList("$lang Hits", emptyList())
+                            onNavigateToLanguage(lang, languageImagesMap[lang])
                         }
                         .padding(vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically

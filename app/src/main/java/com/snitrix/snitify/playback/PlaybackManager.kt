@@ -11,6 +11,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -53,6 +54,25 @@ object PlaybackManager {
     private var lastArtUrl: String? = null
     private var lastStreamResolvedAtMs: Long = 0L
     private var hasRetriedCurrentStream: Boolean = false
+    @Volatile private var currentSpeed: Float = 1.0f
+
+    fun setPlaybackSpeed(speed: Float): Float {
+        val clamped = speed.coerceIn(0.5f, 2.5f)
+        currentSpeed = clamped
+        exoPlayer?.setPlaybackParameters(PlaybackParameters(clamped))
+        return clamped
+    }
+
+    fun getPlaybackSpeed(): Float = currentSpeed
+
+    fun skipRelative(deltaMs: Long) {
+        val player = exoPlayer ?: return
+        val duration = player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+        val target = (player.currentPosition + deltaMs).coerceIn(0L, duration)
+        pendingSeekPositionMs = target
+        player.seekTo(target)
+        notifyStateChange()
+    }
 
     fun getAudioSessionId(): Int {
         return exoPlayer?.audioSessionId ?: C.AUDIO_SESSION_ID_UNSET
@@ -237,8 +257,26 @@ object PlaybackManager {
 
     private fun stopPlaybackService() {
         val ctx = appContext ?: return
-        val intent = Intent(ctx, PlaybackService::class.java)
-        ctx.stopService(intent)
+        val intent = Intent(ctx, PlaybackService::class.java).apply {
+            action = PlaybackService.ACTION_STOP_SERVICE
+        }
+        try {
+            ctx.startService(intent)
+        } catch (_: Exception) {
+            ctx.stopService(Intent(ctx, PlaybackService::class.java))
+        }
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+        nm?.cancel(PlaybackService.NOTIFICATION_ID)
+    }
+
+    private fun detachPlaybackForeground() {
+        val ctx = appContext ?: return
+        val intent = Intent(ctx, PlaybackService::class.java).apply {
+            action = PlaybackService.ACTION_DETACH_FOREGROUND
+        }
+        try {
+            ctx.startService(intent)
+        } catch (_: Exception) {}
     }
 
     fun init(context: Context) {
@@ -278,6 +316,8 @@ object PlaybackManager {
                             stopProgressPolling()
                             if (playbackState == Player.STATE_IDLE) {
                                 stopPlaybackService()
+                            } else {
+                                detachPlaybackForeground()
                             }
                         }
                         notifyStateChange()

@@ -106,6 +106,7 @@ fun NowPlayingScreen(
     viewModel: MusicViewModel,
     onDismiss: () -> Unit,
     hazeState: HazeState,
+    onOpenQueue: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -328,21 +329,13 @@ fun NowPlayingScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(if (lyricsEnabled) 18.dp else 4.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
-            // ─── 2. ALBUM ARTWORK (Responsive ratio matching Screenshot 1) ──
-            val artworkModifier = if (lyricsEnabled) {
-                Modifier
-                    .weight(1f, fill = false)
-                    .fillMaxWidth(0.88f)
-                    .heightIn(max = 295.dp)
-                    .padding(vertical = 4.dp)
-            } else {
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth(0.86f)
-                    .padding(vertical = 16.dp)
-            }
+            // ─── 2. ALBUM ARTWORK (Keep thumbnail size consistent; adjust ratio when lyrics shown) ──
+            val artworkModifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(0.86f)
+                .padding(vertical = if (lyricsEnabled) 6.dp else 16.dp)
 
             val artworkScale by animateFloatAsState(
                 targetValue = if (isPlaying) 1.0f else 0.94f,
@@ -598,23 +591,36 @@ fun NowPlayingScreen(
                     }
                 }
 
-                // Item 2: Skip Previous
+                // Item 2: Skip Previous (or -15s for Podcasts)
+                val isEpisode = currentTrack?.isEpisode == true
                 Box(
                     modifier = Modifier
                         .size(48.dp)
                         .clickable(
-                            onClick = { viewModel.playPrevious(forcePrev = true) },
+                            onClick = {
+                                if (isEpisode) viewModel.skipRelative(-15_000L)
+                                else viewModel.playPrevious(forcePrev = true)
+                            },
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.encore_icon_skip_back_24),
-                        contentDescription = "Previous",
-                        tint = appColors.onBackground,
-                        modifier = Modifier.size(32.dp)
-                    )
+                    if (isEpisode) {
+                        Text(
+                            text = "-15s",
+                            color = appColors.onBackground,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(id = R.drawable.encore_icon_skip_back_24),
+                            contentDescription = "Previous",
+                            tint = appColors.onBackground,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
                 }
 
                 // Item 3: Hero Pearl-White Liquid Glass Play / Pause Button
@@ -671,23 +677,35 @@ fun NowPlayingScreen(
                     }
                 }
 
-                // Item 4: Skip Next
+                // Item 4: Skip Next (or +30s for Podcasts)
                 Box(
                     modifier = Modifier
                         .size(48.dp)
                         .clickable(
-                            onClick = { viewModel.playNext(forceNext = true) },
+                            onClick = {
+                                if (isEpisode) viewModel.skipRelative(30_000L)
+                                else viewModel.playNext(forceNext = true)
+                            },
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.encore_icon_skip_forward_24),
-                        contentDescription = "Next",
-                        tint = appColors.onBackground,
-                        modifier = Modifier.size(32.dp)
-                    )
+                    if (isEpisode) {
+                        Text(
+                            text = "+30s",
+                            color = appColors.onBackground,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(id = R.drawable.encore_icon_skip_forward_24),
+                            contentDescription = "Next",
+                            tint = appColors.onBackground,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
                 }
 
                 // Item 5: Sleep Timer (Stopwatch icon at Rightmost)
@@ -738,7 +756,10 @@ fun NowPlayingScreen(
                     },
                     isScrubbing = sliderPosition != null,
                     scrubPositionMs = scrubPositionMs,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(0.45f, fill = false)
+                        .heightIn(min = 84.dp, max = 140.dp)
                 )
             }
         }

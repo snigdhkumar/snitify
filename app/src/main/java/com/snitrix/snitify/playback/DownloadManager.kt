@@ -13,6 +13,8 @@ import com.snitrix.snitify.utils.toHighResThumbnail
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,10 +56,37 @@ object DownloadManager {
 
     private val activeJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
     private val activeCalls = java.util.concurrent.ConcurrentHashMap<String, okhttp3.Call>()
+    private val cancelledIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val downloadQueue = Channel<Pair<Context, Song>>(Channel.UNLIMITED)
 
     /** Map of songId → DownloadProgress, emitted to the UI */
     private val _status = MutableStateFlow<Map<String, DownloadProgress>>(emptyMap())
     val downloadStatus: StateFlow<Map<String, DownloadProgress>> = _status.asStateFlow()
+
+    init {
+        scope.launch {
+            for ((ctx, song) in downloadQueue) {
+                if (cancelledIds.remove(song.id)) continue
+                if (_status.value[song.id]?.status != DownloadStatus.PENDING) continue
+                try {
+                    coroutineScope {
+                        val job = launch {
+                            doDownload(ctx, song)
+                        }
+                        activeJobs[song.id] = job
+                        job.join()
+                    }
+                } catch (_: kotlinx.coroutines.CancellationException) {
+                    // Track was cancelled individually; continue draining the queue
+                } catch (e: Exception) {
+                    Timber.tag(TAG).e(e, "Queued download error for ${song.id}")
+                } finally {
+                    activeJobs.remove(song.id)
+                    activeCalls.remove(song.id)
+                }
+            }
+        }
+    }
 
     // ── Public API ────────────────────────────────────────────────────────────
 
@@ -84,17 +113,22 @@ object DownloadManager {
     }
 
     fun downloadTrack(context: Context, song: Song) {
-        if (_status.value[song.id]?.status == DownloadStatus.DOWNLOADING) return
+        val currentStatus = _status.value[song.id]?.status
+        if (currentStatus == DownloadStatus.DOWNLOADING || currentStatus == DownloadStatus.PENDING) return
+        if (song.isLocal || song.id.startsWith("local_")) return
+
+        val appCtx = context.applicationContext
+        cancelledIds.remove(song.id)
 
         // 0. Start Foreground Service so download survives backgrounding
-        DownloadService.startService(context)
+        DownloadService.startService(appCtx)
 
         // 1. Mark as PENDING immediately → appears in Downloads list at 0%
         updateStatus(song.id, DownloadProgress(DownloadStatus.PENDING, 0, song))
 
         // 2. Insert a placeholder DB row right now — no file paths yet,
         //    using an empty string so the row exists for the UI to find.
-        DatabaseManager.init(context)
+        DatabaseManager.init(appCtx)
         DatabaseManager.insertDownload(
             id = song.id,
             title = song.title,
@@ -106,18 +140,36 @@ object DownloadManager {
             coverLocalPath = song.coverUrl
         )
 
-        val job = scope.launch {
-            try {
-                doDownload(context, song)
-            } finally {
-                activeJobs.remove(song.id)
-                activeCalls.remove(song.id)
+        downloadQueue.trySend(appCtx to song)
+    }
+
+    fun downloadAll(context: Context, songs: List<Song>): Int {
+        val appCtx = context.applicationContext
+        DatabaseManager.init(appCtx)
+        val dir = File(appCtx.filesDir, "downloads")
+        val existingIds = DatabaseManager.getAllDownloads()
+            .filter {
+                val trackFile = File(dir, "${it.id}.m4a")
+                trackFile.exists() && trackFile.length() > 0L
+            }
+            .map { it.id }
+            .toSet()
+
+        var enqueued = 0
+        songs.forEach { song ->
+            val currentStatus = _status.value[song.id]?.status
+            val alreadyActive = currentStatus == DownloadStatus.DOWNLOADING || currentStatus == DownloadStatus.PENDING
+            val alreadyLocal = song.isLocal || song.id.startsWith("local_")
+            if (!alreadyLocal && !alreadyActive && song.id !in existingIds) {
+                downloadTrack(appCtx, song)
+                enqueued++
             }
         }
-        activeJobs[song.id] = job
+        return enqueued
     }
 
     fun cancelDownload(context: Context, songId: String) {
+        cancelledIds.add(songId)
         activeCalls.remove(songId)?.cancel()
         activeJobs.remove(songId)?.cancel()
 
@@ -132,6 +184,32 @@ object DownloadManager {
         updated.remove(songId)
         _status.value = updated
         Timber.tag(TAG).i("Download cancelled and evicted for $songId")
+    }
+
+    fun cancelAllDownloads(context: Context) {
+        val idsToCancel = _status.value
+            .filter { it.value.status == DownloadStatus.DOWNLOADING || it.value.status == DownloadStatus.PENDING }
+            .keys
+            .toList()
+
+        idsToCancel.forEach { cancelledIds.add(it) }
+        activeCalls.values.toList().forEach { it.cancel() }
+        activeCalls.clear()
+        activeJobs.values.toList().forEach { it.cancel() }
+        activeJobs.clear()
+
+        DatabaseManager.init(context)
+        val dir = File(context.filesDir, "downloads")
+        val updated = _status.value.toMutableMap()
+        idsToCancel.forEach { songId ->
+            File(dir, "${songId}.m4a.tmp").delete()
+            File(dir, "${songId}.m4a").delete()
+            File(dir, "${songId}_cover.jpg").delete()
+            DatabaseManager.deleteDownload(songId)
+            updated.remove(songId)
+        }
+        _status.value = updated
+        Timber.tag(TAG).i("All downloads cancelled (${idsToCancel.size} items)")
     }
 
     fun deleteDownloadedTrack(context: Context, songId: String) {

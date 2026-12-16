@@ -43,6 +43,7 @@ enum class SettingsSubScreen {
 fun SettingsScreen(
     initialSubScreen: SettingsSubScreen = SettingsSubScreen.MAIN,
     onBackToHome: () -> Unit = {},
+    onNavigateToArtist: (String) -> Unit = {},
     viewModel: com.snitrix.snitify.ui.viewmodel.MusicViewModel? = null,
     isPlayerOpen: Boolean = false,
     modifier: Modifier = Modifier
@@ -89,6 +90,7 @@ fun SettingsScreen(
             SettingsSubScreen.PROFILE -> ProfileScreen(
                 onBackClick = { currentSubScreen = SettingsSubScreen.MAIN },
                 viewModel = viewModel,
+                onNavigateToArtist = onNavigateToArtist,
                 bottomPadding = bottomPadding
             )
             SettingsSubScreen.ABOUT -> AboutScreen(

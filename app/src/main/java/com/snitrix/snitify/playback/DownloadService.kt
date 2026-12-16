@@ -31,11 +31,33 @@ class DownloadService : Service() {
 
     private var wakeLock: android.os.PowerManager.WakeLock? = null
 
+    private var isObserving = false
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_CANCEL_DOWNLOAD) {
-            val songId = intent.getStringExtra(EXTRA_SONG_ID)
-            if (songId != null) {
-                DownloadManager.cancelDownload(this, songId)
+        when (intent?.action) {
+            ACTION_CANCEL_DOWNLOAD -> {
+                val songId = intent.getStringExtra(EXTRA_SONG_ID)
+                if (songId != null) {
+                    DownloadManager.cancelDownload(this, songId)
+                }
+                val remaining = DownloadManager.downloadStatus.value.values.count {
+                    it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.PENDING
+                }
+                if (remaining == 0) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                    nm.cancel(NOTIFICATION_ID)
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+            }
+            ACTION_CANCEL_ALL_DOWNLOADS -> {
+                DownloadManager.cancelAllDownloads(this)
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                nm.cancel(NOTIFICATION_ID)
+                stopSelf()
+                return START_NOT_STICKY
             }
         }
 
@@ -89,6 +111,8 @@ class DownloadService : Service() {
             timber.log.Timber.e(e, "Failed to start foreground download service")
         }
 
+        if (isObserving) return START_NOT_STICKY
+        isObserving = true
         serviceScope.launch {
             DownloadManager.downloadStatus.collectLatest { statusMap ->
                 val activeDownloads = statusMap.values.filter {
@@ -103,11 +127,12 @@ class DownloadService : Service() {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 } else {
-                    val first = activeDownloads.first()
+                    val current = activeDownloads.firstOrNull { it.status == DownloadStatus.DOWNLOADING }
+                        ?: activeDownloads.first()
                     val text = if (activeDownloads.size > 1) {
-                        "Downloading '${first.song?.title}' (+${activeDownloads.size - 1} more)"
+                        "Downloading '${current.song?.title}' (${current.percent}%) • +${activeDownloads.size - 1} queued"
                     } else {
-                        "Downloading '${first.song?.title}' (${first.percent}%)"
+                        "Downloading '${current.song?.title}' (${current.percent}%)"
                     }
 
                     val notifBuilder = NotificationCompat.Builder(this@DownloadService, CHANNEL_ID)
@@ -115,11 +140,12 @@ class DownloadService : Service() {
                         .setContentText(text)
                         .setSmallIcon(R.drawable.ic_download)
                         .setContentIntent(contentPendingIntent)
-                        .setProgress(100, first.percent, first.percent == 0)
+                        .setProgress(100, current.percent, current.percent == 0)
                         .setOngoing(true)
+                        .setOnlyAlertOnce(true)
                         .setPriority(NotificationCompat.PRIORITY_LOW)
 
-                    first.song?.id?.let { songId ->
+                    current.song?.id?.let { songId ->
                         val cancelIntent = Intent(this@DownloadService, DownloadService::class.java).apply {
                             action = ACTION_CANCEL_DOWNLOAD
                             putExtra(EXTRA_SONG_ID, songId)
@@ -135,6 +161,24 @@ class DownloadService : Service() {
                                 R.drawable.ic_close,
                                 "Cancel",
                                 cancelPendingIntent
+                            ).build()
+                        )
+                    }
+                    if (activeDownloads.size > 1) {
+                        val cancelAllIntent = Intent(this@DownloadService, DownloadService::class.java).apply {
+                            action = ACTION_CANCEL_ALL_DOWNLOADS
+                        }
+                        val cancelAllPendingIntent = PendingIntent.getService(
+                            this@DownloadService,
+                            "cancel_all_downloads".hashCode(),
+                            cancelAllIntent,
+                            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                        )
+                        notifBuilder.addAction(
+                            NotificationCompat.Action.Builder(
+                                R.drawable.ic_close,
+                                "Cancel All",
+                                cancelAllPendingIntent
                             ).build()
                         )
                     }
@@ -174,6 +218,7 @@ class DownloadService : Service() {
         const val CHANNEL_ID = "metrolist_download_channel"
         const val NOTIFICATION_ID = 2001
         const val ACTION_CANCEL_DOWNLOAD = "com.snitrix.snitify.ACTION_CANCEL_DOWNLOAD"
+        const val ACTION_CANCEL_ALL_DOWNLOADS = "com.snitrix.snitify.ACTION_CANCEL_ALL_DOWNLOADS"
         const val EXTRA_SONG_ID = "extra_song_id"
 
         fun startService(context: Context) {

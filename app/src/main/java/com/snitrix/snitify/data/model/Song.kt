@@ -14,7 +14,11 @@ data class Song(
     val album: String,
     val duration: Int, // in seconds
     val coverUrl: String,
-    val dateAdded: Long = 0L // timestamp in seconds
+    val dateAdded: Long = 0L, // timestamp in seconds
+    val artistId: String? = null,
+    val albumId: String? = null,
+    val isEpisode: Boolean = false,
+    val podcastId: String? = null
 ) {
     val isLocal: Boolean
         get() = id.startsWith("content://") || id.startsWith("file://") || id.startsWith("local_") || id.startsWith("/")

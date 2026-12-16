@@ -22,10 +22,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -51,7 +54,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -131,6 +136,12 @@ fun MainScreen(
     var showArtistSelectionScreen by remember { mutableStateOf(false) }
     var showLanguageSelectionScreen by remember { mutableStateOf(false) }
     var showNotificationsScreen by remember { mutableStateOf(false) }
+    val detailBackStack = remember { mutableStateListOf<DetailRoute>() }
+    var showQueueRadioScreen by remember { mutableStateOf(false) }
+    var queueRadioInitialTab by remember { mutableStateOf(QueueRadioTab.MOOD_RADIO) }
+    fun pushDetail(route: DetailRoute) { detailBackStack.add(route) }
+    fun popDetail() { if (detailBackStack.isNotEmpty()) detailBackStack.removeAt(detailBackStack.lastIndex) }
+    fun clearDetails() { detailBackStack.clear() }
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val onboardingDataStore = remember(context) { com.snitrix.snitify.data.datastore.OnboardingDataStore(context) }
@@ -145,7 +156,7 @@ fun MainScreen(
     val artistImagesMap by onboardingDataStore.artistImagesMap.collectAsState(initial = emptyMap())
 
     // Natively handle Android hardware back press/swipe gestures
-    BackHandler(enabled = showNotificationsScreen || showArtistSelectionScreen || showLanguageSelectionScreen || showNowPlaying || showSearchScreen || activeListTitle != null || activeLibraryCategory != null || activeTab != "home") {
+    BackHandler(enabled = showNotificationsScreen || showArtistSelectionScreen || showLanguageSelectionScreen || showNowPlaying || detailBackStack.isNotEmpty() || showSearchScreen || activeListTitle != null || activeLibraryCategory != null || activeTab != "home") {
         if (showNotificationsScreen) {
             showNotificationsScreen = false
         } else if (showArtistSelectionScreen) {
@@ -154,6 +165,8 @@ fun MainScreen(
             showLanguageSelectionScreen = false
         } else if (showNowPlaying) {
             showNowPlaying = false
+        } else if (detailBackStack.isNotEmpty()) {
+            popDetail()
         } else if (showSearchScreen) {
             showSearchScreen = false
         } else if (activeTab != "home") {
@@ -275,9 +288,18 @@ fun MainScreen(
             AnimatedContent(
                 targetState = Pair(activeTab, activeListTitle),
                 transitionSpec = {
-                    (fadeIn(animationSpec = tween(180)) + slideInVertically { height -> height / 20 }).togetherWith(
-                        fadeOut(animationSpec = tween(140)) + slideOutVertically { height -> -height / 20 }
-                    )
+                    val tabOrder = mapOf("home" to 0, "search" to 1, "library" to 2, "settings" to 3)
+                    val initialIdx = tabOrder[initialState.first] ?: 0
+                    val targetIdx = tabOrder[targetState.first] ?: 0
+                    if (initialState.first != targetState.first && initialIdx != targetIdx) {
+                        val dir = if (targetIdx > initialIdx) 1 else -1
+                        (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { dir * it / 5 })
+                            .togetherWith(fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -dir * it / 5 })
+                    } else {
+                        (fadeIn(animationSpec = tween(180)) + slideInVertically { height -> height / 20 }).togetherWith(
+                            fadeOut(animationSpec = tween(140)) + slideOutVertically { height -> -height / 20 }
+                        )
+                    }
                 },
                 modifier = Modifier
                     .fillMaxSize()
@@ -317,7 +339,7 @@ fun MainScreen(
                                     viewModel.selectTab("settings")
                                 },
                                 onOpenProfile = {
-                                    settingsInitialSubScreen = SettingsSubScreen.MAIN
+                                    settingsInitialSubScreen = SettingsSubScreen.PROFILE
                                     viewModel.selectTab("settings")
                                 },
                                 onOpenArtistSelection = {
@@ -328,6 +350,15 @@ fun MainScreen(
                                 },
                                 onOpenNotifications = {
                                     showNotificationsScreen = true
+                                },
+                                onNavigateToArtist = { idOrName ->
+                                    pushDetail(DetailRoute.Artist(idOrName))
+                                },
+                                onNavigateToLanguage = { lang, bannerUrl ->
+                                    pushDetail(DetailRoute.Language(lang, bannerUrl))
+                                },
+                                onOpenPodcasts = {
+                                    pushDetail(DetailRoute.Podcast(null))
                                 }
                             )
                         }
@@ -338,8 +369,19 @@ fun MainScreen(
                         playlistId = null,
                         isPlayerOpen = showNowPlaying,
                         onOpenProfile = {
-                            settingsInitialSubScreen = SettingsSubScreen.MAIN
+                            settingsInitialSubScreen = SettingsSubScreen.PROFILE
                             viewModel.selectTab("settings")
+                        },
+                        onNavigateToArtist = { id -> pushDetail(DetailRoute.Artist(id)) },
+                        onNavigateToAlbum = { id -> pushDetail(DetailRoute.Album(id)) },
+                        onNavigateToPlaylist = { id -> pushDetail(DetailRoute.RemotePlaylist(id)) },
+                        onNavigateToPodcast = { id -> pushDetail(DetailRoute.Podcast(id)) },
+                        onOpenMoodRadio = {
+                            queueRadioInitialTab = QueueRadioTab.MOOD_RADIO
+                            showQueueRadioScreen = true
+                        },
+                        onOpenPodcastsHome = {
+                            pushDetail(DetailRoute.Podcast(null))
                         },
                         onDismiss = {
                             viewModel.selectTab("home")
@@ -349,7 +391,7 @@ fun MainScreen(
                         viewModel = viewModel,
                         isSearchActive = showSearchScreen || showNowPlaying,
                         onOpenProfile = {
-                            settingsInitialSubScreen = SettingsSubScreen.MAIN
+                            settingsInitialSubScreen = SettingsSubScreen.PROFILE
                             viewModel.selectTab("settings")
                         },
                         onOpenSearch = { playlistId ->
@@ -361,6 +403,10 @@ fun MainScreen(
                     "settings" -> SettingsScreen(
                         initialSubScreen = settingsInitialSubScreen,
                         onBackToHome = { viewModel.selectTab("home") },
+                        onNavigateToArtist = { idOrName ->
+                            viewModel.selectTab("home")
+                            pushDetail(DetailRoute.Artist(idOrName))
+                        },
                         viewModel = viewModel,
                         isPlayerOpen = showNowPlaying
                     )
@@ -380,13 +426,148 @@ fun MainScreen(
                     isPlayerOpen = showNowPlaying,
                     onOpenProfile = {
                         showSearchScreen = false
-                        settingsInitialSubScreen = SettingsSubScreen.MAIN
+                        settingsInitialSubScreen = SettingsSubScreen.PROFILE
                         viewModel.selectTab("settings")
+                    },
+                    onNavigateToArtist = { id ->
+                        pushDetail(DetailRoute.Artist(id))
+                    },
+                    onNavigateToAlbum = { id ->
+                        pushDetail(DetailRoute.Album(id))
+                    },
+                    onNavigateToPlaylist = { id ->
+                        pushDetail(DetailRoute.RemotePlaylist(id))
+                    },
+                    onNavigateToPodcast = { id ->
+                        pushDetail(DetailRoute.Podcast(id))
+                    },
+                    onOpenMoodRadio = {
+                        showSearchScreen = false
+                        queueRadioInitialTab = QueueRadioTab.MOOD_RADIO
+                        showQueueRadioScreen = true
+                    },
+                    onOpenPodcastsHome = {
+                        showSearchScreen = false
+                        pushDetail(DetailRoute.Podcast(null))
                     },
                     onDismiss = {
                         showSearchScreen = false
                         viewModel.setSearchQuery("")
                     }
+                )
+            }
+
+            AnimatedContent(
+                targetState = detailBackStack.lastOrNull(),
+                transitionSpec = {
+                    if (initialState != null && targetState != null) {
+                        slideInHorizontally(tween(220)) { it / 5 }
+                            .togetherWith(slideOutHorizontally(tween(200)) { -it / 6 })
+                    } else if (targetState != null) {
+                        (fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it / 6 })
+                            .togetherWith(fadeOut(tween(140)))
+                    } else {
+                        fadeIn(tween(160))
+                            .togetherWith(fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { it / 6 })
+                    }
+                },
+                label = "detail_overlay_transition"
+            ) { topRoute ->
+                if (topRoute != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(appColors.background)
+                    ) {
+                        key(topRoute) {
+                                when (topRoute) {
+                                    is DetailRoute.Artist -> {
+                                        ArtistDetailScreen(
+                                            browseIdOrName = topRoute.idOrName,
+                                            viewModel = viewModel,
+                                            isFollowed = userSelectedArtists.any { it.equals(topRoute.idOrName, ignoreCase = true) },
+                                            followedArtists = userSelectedArtists,
+                                            onToggleFollow = { name ->
+                                                coroutineScope.launch {
+                                                    val current = selectedArtistsSet ?: emptySet()
+                                                    if (current.any { it.equals(name, ignoreCase = true) }) {
+                                                        val exact = current.first { it.equals(name, ignoreCase = true) }
+                                                        onboardingDataStore.removeArtist(exact)
+                                                        viewModel.removeArtistFromFeed(exact)
+                                                    } else {
+                                                        onboardingDataStore.updateArtists(current + name)
+                                                    }
+                                                }
+                                            },
+                                            onNavigateToAlbum = { albumId -> pushDetail(DetailRoute.Album(albumId)) },
+                                            onNavigateToArtist = { idOrName -> pushDetail(DetailRoute.Artist(idOrName)) },
+                                            onBackClick = { popDetail() }
+                                        )
+                                    }
+                                    is DetailRoute.Album -> {
+                                        AlbumDetailScreen(
+                                            browseId = topRoute.id,
+                                            viewModel = viewModel,
+                                            onNavigateToArtist = { idOrName -> pushDetail(DetailRoute.Artist(idOrName)) },
+                                            onNavigateToAlbum = { id -> pushDetail(DetailRoute.Album(id)) },
+                                            onBackClick = { popDetail() }
+                                        )
+                                    }
+                                    is DetailRoute.RemotePlaylist -> {
+                                        RemotePlaylistDetailScreen(
+                                            playlistId = topRoute.id,
+                                            viewModel = viewModel,
+                                            onNavigateToArtist = { idOrName -> pushDetail(DetailRoute.Artist(idOrName)) },
+                                            onBackClick = { popDetail() }
+                                        )
+                                    }
+                                    is DetailRoute.Podcast -> {
+                                        PodcastScreen(
+                                            podcastId = topRoute.id,
+                                            viewModel = viewModel,
+                                            onSelectPodcast = { id -> pushDetail(DetailRoute.Podcast(id)) },
+                                            onBackClick = { popDetail() }
+                                        )
+                                    }
+                                    is DetailRoute.Language -> {
+                                        LanguageDetailScreen(
+                                            languageName = topRoute.name,
+                                            bannerImageUrl = topRoute.bannerUrl,
+                                            viewModel = viewModel,
+                                            isFollowed = (selectedLanguagesSet ?: emptySet()).any { it.equals(topRoute.name, ignoreCase = true) },
+                                            onToggleFollow = { lang ->
+                                                coroutineScope.launch {
+                                                    val current = selectedLanguagesSet ?: emptySet()
+                                                    if (current.any { it.equals(lang, ignoreCase = true) }) {
+                                                        val exact = current.first { it.equals(lang, ignoreCase = true) }
+                                                        onboardingDataStore.removeLanguage(exact)
+                                                    } else {
+                                                        onboardingDataStore.updateLanguages(current + lang)
+                                                    }
+                                                }
+                                            },
+                                            onNavigateToAlbum = { albumId -> pushDetail(DetailRoute.Album(albumId)) },
+                                            onNavigateToArtist = { idOrName -> pushDetail(DetailRoute.Artist(idOrName)) },
+                                            onBackClick = { popDetail() }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+            if (showQueueRadioScreen) {
+                QueueRadioScreen(
+                    initialTab = queueRadioInitialTab,
+                    viewModel = viewModel,
+                    onAddTrackToQueue = {
+                        showQueueRadioScreen = false
+                        activeSearchPlaylistId = null
+                        searchScreenMode = SearchScreenMode.GLOBAL
+                        showSearchScreen = true
+                    },
+                    onBackClick = { showQueueRadioScreen = false }
                 )
             }
         }
@@ -627,8 +808,43 @@ fun MainScreen(
                         horizontalArrangement = Arrangement.spacedBy(11.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Main Frosted Liquid Glass Tab Bar Pill
-                        Row(
+                        // Main Frosted Liquid Glass Tab Bar Pill (with live sliding indicator + drag-to-switch)
+                        val isHomeActive = activeTab == "home" && !showSearchScreen
+                        val isSearchActive = activeTab == "search" || showSearchScreen
+                        val isLibraryActive = activeTab == "library" && !showSearchScreen
+                        val activeDockIdx = when {
+                            isSearchActive -> 1
+                            isLibraryActive -> 2
+                            isHomeActive -> 0
+                            else -> -1
+                        }
+                        val animatedDockIdx by animateFloatAsState(
+                            targetValue = activeDockIdx.coerceAtLeast(0).toFloat(),
+                            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                            label = "dock_pill_slide"
+                        )
+                        val switchDockTab: (Int) -> Unit = { idx ->
+                            val targetTab = when (idx) {
+                                1 -> "search"
+                                2 -> "library"
+                                else -> "home"
+                            }
+                            activeListTitle = null
+                            clearDetails()
+                            showQueueRadioScreen = false
+                            showNotificationsScreen = false
+                            showSearchScreen = false
+                            if (targetTab != "library") {
+                                viewModel.selectLibraryCategory(null)
+                                viewModel.selectPlaylist(null)
+                            }
+                            if (activeTab != targetTab) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.selectTab(targetTab)
+                            }
+                        }
+
+                        BoxWithConstraints(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(62.dp)
@@ -642,160 +858,141 @@ fun MainScreen(
                                     if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.13f),
                                     RoundedCornerShape(31.dp)
                                 )
-                                .padding(5.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(5.dp)
                         ) {
-                            // Tab 1: Home
-                            val isHomeActive = activeTab == "home" && !showSearchScreen
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(26.dp))
-                                    .then(
-                                        if (isHomeActive) {
-                                            Modifier
-                                                .background(
-                                                    if (appColors.isLight) appColors.primaryAccent.copy(alpha = 0.14f)
-                                                    else Color.White.copy(alpha = 0.14f)
-                                                )
-                                                .border(
-                                                    1.dp,
-                                                    if (appColors.isLight) appColors.primaryAccent.copy(alpha = 0.22f)
-                                                    else Color.White.copy(alpha = 0.08f),
-                                                    RoundedCornerShape(26.dp)
-                                                )
-                                        } else Modifier
-                                    )
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) {
-                                        activeListTitle = null
-                                        viewModel.selectLibraryCategory(null)
-                                        viewModel.selectPlaylist(null)
-                                        viewModel.selectTab("home")
-                                        showSearchScreen = false
-                                    },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (isHomeActive) R.drawable.encore_icon_home_active_24 else R.drawable.encore_icon_home_24
-                                    ),
-                                    contentDescription = "Home",
-                                    tint = if (isHomeActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "Home",
-                                    color = if (isHomeActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (isHomeActive) FontWeight.SemiBold else FontWeight.Normal
+                            val pillWidth = maxWidth
+                            val slotWidth = pillWidth / 3f
+                            val densityLocal = androidx.compose.ui.platform.LocalDensity.current
+                            val pillWidthPx = with(densityLocal) { pillWidth.toPx() }
+                            var dragPointerX by remember { mutableFloatStateOf(0f) }
+
+                            // Sliding Liquid Pill Indicator
+                            if (activeDockIdx >= 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = slotWidth * animatedDockIdx)
+                                        .width(slotWidth)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(26.dp))
+                                        .background(
+                                            if (appColors.isLight) appColors.primaryAccent.copy(alpha = 0.14f)
+                                            else Color.White.copy(alpha = 0.14f)
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (appColors.isLight) appColors.primaryAccent.copy(alpha = 0.22f)
+                                            else Color.White.copy(alpha = 0.08f),
+                                            RoundedCornerShape(26.dp)
+                                        )
                                 )
                             }
 
-                            // Tab 2: Search
-                            val isSearchActive = activeTab == "search" || showSearchScreen
-                            Column(
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(26.dp))
-                                    .then(
-                                        if (isSearchActive) {
-                                            Modifier
-                                                .background(
-                                                    if (appColors.isLight) appColors.primaryAccent.copy(alpha = 0.14f)
-                                                    else Color.White.copy(alpha = 0.14f)
-                                                )
-                                                .border(
-                                                    1.dp,
-                                                    if (appColors.isLight) appColors.primaryAccent.copy(alpha = 0.22f)
-                                                    else Color.White.copy(alpha = 0.08f),
-                                                    RoundedCornerShape(26.dp)
-                                                )
-                                        } else Modifier
-                                    )
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) {
-                                        activeListTitle = null
-                                        viewModel.selectLibraryCategory(null)
-                                        viewModel.selectPlaylist(null)
-                                        showSearchScreen = false
-                                        viewModel.selectTab("search")
+                                    .fillMaxSize()
+                                    .pointerInput(pillWidthPx) {
+                                        detectHorizontalDragGestures(
+                                            onDragStart = { offset ->
+                                                dragPointerX = offset.x
+                                            },
+                                            onHorizontalDrag = { change, dragAmount ->
+                                                change.consume()
+                                                dragPointerX = (dragPointerX + dragAmount).coerceIn(0f, pillWidthPx)
+                                                val targetIdx = ((dragPointerX / pillWidthPx) * 3f).toInt().coerceIn(0, 2)
+                                                switchDockTab(targetIdx)
+                                            }
+                                        )
                                     },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (isSearchActive) R.drawable.encore_icon_search_active_24 else R.drawable.encore_icon_search_24
-                                    ),
-                                    contentDescription = "Search",
-                                    tint = if (isSearchActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "Search",
-                                    color = if (isSearchActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (isSearchActive) FontWeight.SemiBold else FontWeight.Normal
-                                )
-                            }
+                                // Tab 1: Home
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(26.dp))
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) { switchDockTab(0) },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(
+                                            id = if (isHomeActive) R.drawable.encore_icon_home_active_24 else R.drawable.encore_icon_home_24
+                                        ),
+                                        contentDescription = "Home",
+                                        tint = if (isHomeActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "Home",
+                                        color = if (isHomeActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
+                                        fontSize = 10.sp,
+                                        fontWeight = if (isHomeActive) FontWeight.SemiBold else FontWeight.Normal
+                                    )
+                                }
 
-                            // Tab 3: Your Library
-                            val isLibraryActive = activeTab == "library" && !showSearchScreen
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(26.dp))
-                                    .then(
-                                        if (isLibraryActive) {
-                                            Modifier
-                                                .background(
-                                                    if (appColors.isLight) appColors.primaryAccent.copy(alpha = 0.14f)
-                                                    else Color.White.copy(alpha = 0.14f)
-                                                )
-                                                .border(
-                                                    1.dp,
-                                                    if (appColors.isLight) appColors.primaryAccent.copy(alpha = 0.22f)
-                                                    else Color.White.copy(alpha = 0.08f),
-                                                    RoundedCornerShape(26.dp)
-                                                )
-                                        } else Modifier
+                                // Tab 2: Search
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(26.dp))
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) { switchDockTab(1) },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(
+                                            id = if (isSearchActive) R.drawable.encore_icon_search_active_24 else R.drawable.encore_icon_search_24
+                                        ),
+                                        contentDescription = "Search",
+                                        tint = if (isSearchActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
+                                        modifier = Modifier.size(21.dp)
                                     )
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) {
-                                        showSearchScreen = false
-                                        activeListTitle = null
-                                        viewModel.selectTab("library")
-                                    },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_eis_your_library),
-                                    contentDescription = "Your Library",
-                                    tint = if (isLibraryActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "Your Library",
-                                    color = if (isLibraryActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (isLibraryActive) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1
-                                )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "Search",
+                                        color = if (isSearchActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
+                                        fontSize = 10.sp,
+                                        fontWeight = if (isSearchActive) FontWeight.SemiBold else FontWeight.Normal
+                                    )
+                                }
+
+                                // Tab 3: Your Library
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(26.dp))
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) { switchDockTab(2) },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_eis_your_library),
+                                        contentDescription = "Your Library",
+                                        tint = if (isLibraryActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "Your Library",
+                                        color = if (isLibraryActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
+                                        fontSize = 10.sp,
+                                        fontWeight = if (isLibraryActive) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
 
@@ -852,6 +1049,11 @@ fun MainScreen(
                 NowPlayingScreen(
                     viewModel = viewModel,
                     hazeState = hazeState,
+                    onOpenQueue = {
+                        showNowPlaying = false
+                        queueRadioInitialTab = QueueRadioTab.QUEUE
+                        showQueueRadioScreen = true
+                    },
                     onDismiss = { showNowPlaying = false }
                 )
             }
@@ -1074,6 +1276,49 @@ fun MainScreen(
                             )
                         }
                     }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (appColors.isLight) appColors.surface else Color(0xFF282828))
+                            .clickable {
+                                showQuickCreateSheet = false
+                                queueRadioInitialTab = QueueRadioTab.MOOD_RADIO
+                                showQueueRadioScreen = true
+                            }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(appColors.primaryAccent.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.encore_icon_track_24),
+                                contentDescription = null,
+                                tint = appColors.primaryAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "Mood Radio & Queue",
+                                color = appColors.onBackground,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "Start a vibe mix or manage your Up Next queue",
+                                color = appColors.onSurfaceVariant,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1092,3 +1337,12 @@ fun MainScreen(
         }
     }
 }
+
+private sealed interface DetailRoute {
+    data class Artist(val idOrName: String) : DetailRoute
+    data class Album(val id: String) : DetailRoute
+    data class RemotePlaylist(val id: String) : DetailRoute
+    data class Podcast(val id: String? = null) : DetailRoute
+    data class Language(val name: String, val bannerUrl: String? = null) : DetailRoute
+}
+

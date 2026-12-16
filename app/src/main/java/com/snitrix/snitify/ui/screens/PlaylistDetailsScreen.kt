@@ -112,6 +112,7 @@ import com.snitrix.snitify.ui.theme.GlassBorder
 import com.snitrix.snitify.ui.theme.GlassSurface
 import com.snitrix.snitify.ui.theme.LocalAppThemeColors
 import com.snitrix.snitify.ui.component.player.PlayerOptionsMenuBottomSheet
+import com.snitrix.snitify.ui.component.playlist.PlayPauseLoadingIcon
 import com.snitrix.snitify.ui.component.playlist.SaveToPlaylistBottomSheet
 import com.snitrix.snitify.ui.theme.SpotifyBlack
 import com.snitrix.snitify.ui.theme.SpotifyBorderGrey
@@ -138,6 +139,7 @@ fun PlaylistDetailsScreen(
     var isResolvingCovers by remember { mutableStateOf(false) }
 
     var showEditDialog by remember { mutableStateOf(false) }
+    var showDownloadConfirm by remember { mutableStateOf(false) }
     var showSortDialog by remember { mutableStateOf(false) }
     var showDeletePlaylistConfirm by remember { mutableStateOf(false) }
     var showPlaylistOptionsBottomSheet by remember { mutableStateOf(false) }
@@ -148,8 +150,12 @@ fun PlaylistDetailsScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var isSearchInListActive by remember { mutableStateOf(false) }
+    var savedScrollIndex by remember { mutableStateOf(0) }
+    var savedScrollOffset by remember { mutableStateOf(0) }
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+
+    val lazyListState = rememberLazyListState()
 
     LaunchedEffect(isSearchInListActive) {
         if (isSearchInListActive) {
@@ -158,6 +164,11 @@ fun PlaylistDetailsScreen(
             keyboardController?.show()
         } else {
             keyboardController?.hide()
+            if (savedScrollIndex > 0 || savedScrollOffset > 0) {
+                lazyListState.scrollToItem(savedScrollIndex, savedScrollOffset)
+                savedScrollIndex = 0
+                savedScrollOffset = 0
+            }
         }
     }
 
@@ -216,6 +227,7 @@ fun PlaylistDetailsScreen(
     val playlistUpdateTrigger by viewModel.playlistUpdateTrigger.collectAsState()
     val currentTrack by viewModel.currentTrack.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
+    val isTrackLoading by viewModel.isTrackLoading.collectAsState()
     val downloadStatusMap by viewModel.downloadStatusFlow.collectAsState()
     val downloadedTracks by viewModel.downloadedTracks.collectAsState()
     val likedTrackIds by viewModel.likedTrackIds.collectAsState()
@@ -278,7 +290,6 @@ fun PlaylistDetailsScreen(
     val dominantColor = if (playlistCoverModel == null) SpotifyPlaylistDefaultTop else extractedDominantColor
     val animatedTopColor by animateColorAsState(targetValue = dominantColor, label = "playlist_accent")
 
-    val lazyListState = rememberLazyListState()
     val density = LocalDensity.current
     val collapseThresholdPx = with(density) { 440.dp.toPx() }
 
@@ -294,8 +305,8 @@ fun PlaylistDetailsScreen(
 
     val collapseFraction = FastOutSlowInEasing.transform(rawScrollFraction)
 
-    val animatedArtworkSize = lerp(220.dp, 52.dp, collapseFraction)
-    val animatedCornerRadius = lerp(16.dp, 8.dp, collapseFraction)
+    val animatedArtworkSize = lerp(182.dp, 52.dp, collapseFraction)
+    val animatedCornerRadius = lerp(18.dp, 8.dp, collapseFraction)
     val animatedOpacity = lerp(1.0f, 0.8f, collapseFraction)
     val animatedTranslateY = lerp(0f, -150f, collapseFraction)
     val toolbarAlpha = collapseFraction.coerceIn(0f, 1f)
@@ -433,6 +444,8 @@ fun PlaylistDetailsScreen(
                                     .background(if (appColors.isLight) appColors.surfaceLowest else Color.White.copy(alpha = 0.10f))
                                     .border(1.dp, barGlassBorder, CircleShape)
                                     .clickable {
+                                        savedScrollIndex = lazyListState.firstVisibleItemIndex
+                                        savedScrollOffset = lazyListState.firstVisibleItemScrollOffset
                                         isSearchInListActive = true
                                     }
                                     .padding(horizontal = 14.dp),
@@ -449,7 +462,9 @@ fun PlaylistDetailsScreen(
                                     Text(
                                         text = "Search in ${currentPlaylist.name}",
                                         color = appColors.onSurfaceVariant,
-                                        fontSize = 13.sp
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -527,17 +542,36 @@ fun PlaylistDetailsScreen(
                                     .padding(horizontal = 8.dp)
                             )
 
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
 
-                            Text(
-                                text = "${songs.size} songs",
-                                color = appColors.onSurfaceVariant,
-                                fontSize = 12.5.sp,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp)
-                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(if (appColors.isLight) appColors.surface else Color(0xFF1E1E21))
+                                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = "Playlist",
+                                        color = appColors.onSurfaceVariant,
+                                        fontSize = 12.sp,
+                                        fontFamily = CircularSp
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(if (appColors.isLight) appColors.surface else Color(0xFF1E1E21))
+                                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = "${songs.size} songs",
+                                        color = appColors.onSurfaceVariant,
+                                        fontSize = 12.sp,
+                                        fontFamily = CircularSp
+                                    )
+                                }
+                            }
 
                             Spacer(modifier = Modifier.height(18.dp))
 
@@ -550,6 +584,25 @@ fun PlaylistDetailsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(actionGlassBg)
+                                            .border(1.dp, actionGlassBorder, CircleShape)
+                                            .clickable(enabled = songs.isNotEmpty()) {
+                                                showDownloadConfirm = true
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.encore_icon_download_24),
+                                            contentDescription = "Download All",
+                                            tint = appColors.onBackground,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+
                                     Box(
                                         modifier = Modifier
                                             .size(40.dp)
@@ -620,30 +673,13 @@ fun PlaylistDetailsScreen(
                                         )
                                     }
 
+                                    val isCurrentTrackInPlaylist = songs.any { it.id == currentTrack?.id }
                                     Box(
                                         modifier = Modifier
-                                            .size(54.dp)
+                                            .size(52.dp)
                                             .clip(CircleShape)
-                                            .background(
-                                                if (appColors.isLight) {
-                                                    Brush.verticalGradient(listOf(appColors.primaryAccentBright, appColors.primaryAccent))
-                                                } else {
-                                                    Brush.verticalGradient(
-                                                        listOf(
-                                                            Color(0xFFFFFFFF),
-                                                            Color(0xFFF2F2F5),
-                                                            Color(0xFFE1E2E6)
-                                                        )
-                                                    )
-                                                }
-                                            )
-                                            .border(
-                                                1.dp,
-                                                if (appColors.isLight) appColors.primaryAccent else Color.White.copy(alpha = 0.85f),
-                                                CircleShape
-                                            )
+                                            .background(appColors.primaryAccent)
                                             .clickable {
-                                                val isCurrentTrackInPlaylist = songs.any { it.id == currentTrack?.id }
                                                 if (isCurrentTrackInPlaylist) {
                                                     viewModel.togglePlay()
                                                 } else if (filteredSongs.isNotEmpty()) {
@@ -657,13 +693,12 @@ fun PlaylistDetailsScreen(
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            painter = painterResource(id = if (isPlaylistPlaying) R.drawable.encore_icon_pause_24 else R.drawable.encore_icon_play_24),
-                                            contentDescription = if (isPlaylistPlaying) "Pause" else "Play",
-                                            tint = if (appColors.isLight) Color.White else Color(0xFF141416),
-                                            modifier = Modifier
-                                                .size(22.dp)
-                                                .padding(start = if (isPlaylistPlaying) 0.dp else 2.dp)
+                                        PlayPauseLoadingIcon(
+                                            isPlaying = isPlaylistPlaying,
+                                            isLoading = isCurrentTrackInPlaylist && isTrackLoading,
+                                            tint = Color.White,
+                                            iconSize = 22.dp,
+                                            spinnerSize = 40.dp
                                         )
                                     }
                                 }
@@ -1072,12 +1107,60 @@ fun PlaylistDetailsScreen(
             )
         }
 
+        if (showDownloadConfirm) {
+            AlertDialog(
+                onDismissRequest = { showDownloadConfirm = false },
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
+                title = {
+                    Text(
+                        text = "Download all?",
+                        color = appColors.onBackground,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = CircularSp
+                    )
+                },
+                text = {
+                    Text(
+                        text = "Download ${songs.size} songs for offline listening? Songs will download 1 by 1 in queue.",
+                        color = appColors.onSurfaceVariant,
+                        fontSize = 14.sp,
+                        fontFamily = CircularSp
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val count = viewModel.downloadAllTracks(songs)
+                            Toast.makeText(
+                                context,
+                                if (count > 0) "Queued $count songs for download" else "All songs already downloaded or queued",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            showDownloadConfirm = false
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = appColors.primaryAccent,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text("Download", fontFamily = CircularSp, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDownloadConfirm = false }) {
+                        Text("Cancel", color = appColors.onSurfaceVariant, fontFamily = CircularSp)
+                    }
+                }
+            )
+        }
+
         // Dialog 0: Delete Download Confirmation
         if (songToDeleteDownload != null) {
             val targetSong = songToDeleteDownload!!
             AlertDialog(
                 onDismissRequest = { songToDeleteDownload = null },
-                containerColor = if (appColors.isLight) appColors.surfaceLowest else BackgroundBlack,
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
                 title = {
                     Text(
                         text = "Delete Download",
@@ -1118,7 +1201,7 @@ fun PlaylistDetailsScreen(
             val songToDelete = songToRemoveFromPlaylist!!
             AlertDialog(
                 onDismissRequest = { songToRemoveFromPlaylist = null },
-                containerColor = if (appColors.isLight) appColors.surfaceLowest else BackgroundBlack,
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
                 title = { Text("Remove Song", color = appColors.onBackground, fontWeight = FontWeight.Bold) },
                 text = { Text("Are you sure you want to remove '${songToDelete.title}' from this playlist?", color = appColors.onSurfaceVariant) },
                 confirmButton = {
@@ -1168,7 +1251,7 @@ fun PlaylistDetailsScreen(
         if (showDeletePlaylistConfirm) {
             AlertDialog(
                 onDismissRequest = { showDeletePlaylistConfirm = false },
-                containerColor = if (appColors.isLight) appColors.surfaceLowest else BackgroundBlack,
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
                 title = { Text("Delete Playlist", color = appColors.onBackground, fontWeight = FontWeight.Bold) },
                 text = { Text("Are you sure you want to delete '${currentPlaylist.name}'?", color = appColors.onSurfaceVariant) },
                 confirmButton = {
@@ -1212,7 +1295,7 @@ fun PlaylistDetailsScreen(
         if (showAddSourcePicker) {
             AlertDialog(
                 onDismissRequest = { showAddSourcePicker = false },
-                containerColor = BackgroundBlack,
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
                 title = { Text("Add Songs to Playlist", color = TextPrimary, fontWeight = FontWeight.Bold) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1318,7 +1401,7 @@ fun PlaylistDetailsScreen(
         if (showDevicePicker) {
             AlertDialog(
                 onDismissRequest = { showDevicePicker = false },
-                containerColor = BackgroundBlack,
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
                 title = { Text("Add Device Songs", color = TextPrimary, fontWeight = FontWeight.Bold) },
                 text = {
                     Box(modifier = Modifier.fillMaxWidth().height(320.dp)) {
@@ -1387,7 +1470,7 @@ fun PlaylistDetailsScreen(
         if (showFavoritesPicker) {
             AlertDialog(
                 onDismissRequest = { showFavoritesPicker = false },
-                containerColor = BackgroundBlack,
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
                 title = { Text("Add Favorites Songs", color = TextPrimary, fontWeight = FontWeight.Bold) },
                 text = {
                     Box(modifier = Modifier.fillMaxWidth().height(320.dp)) {

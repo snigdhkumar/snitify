@@ -2,11 +2,63 @@ package com.snitrix.snitify.data.repository
 
 import android.content.Context
 import com.metrolist.innertube.YouTube
+import com.metrolist.innertube.models.AlbumItem
+import com.metrolist.innertube.models.ArtistItem
+import com.metrolist.innertube.models.EpisodeItem
 import com.metrolist.innertube.models.SongItem
+import com.metrolist.innertube.models.WatchEndpoint
+import com.metrolist.innertube.models.YTItem
+import com.metrolist.innertube.pages.AlbumPage
+import com.metrolist.innertube.pages.ArtistPage
+import com.metrolist.innertube.pages.HomePage
+import com.metrolist.innertube.pages.PlaylistPage
+import com.metrolist.innertube.pages.PodcastPage
+import com.metrolist.innertube.pages.SearchSummaryPage
 import com.snitrix.snitify.data.model.Song
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+
+data class LanguagePageData(
+    val language: String,
+    val songs: List<Song>,
+    val albums: List<AlbumItem>,
+    val artists: List<ArtistItem>
+)
+
+enum class SearchFilterType(val label: String) {
+    ALL("All"),
+    SONGS("Songs"),
+    ARTISTS("Artists"),
+    ALBUMS("Albums"),
+    PLAYLISTS("Playlists"),
+    PODCASTS("Podcasts")
+}
+
+fun SongItem.toSnitifySong(): Song = Song(
+    id = id,
+    title = title,
+    artist = artists.joinToString(", ") { it.name },
+    album = album?.name ?: "Unknown Album",
+    duration = duration ?: 0,
+    coverUrl = thumbnail ?: "",
+    artistId = artists.firstOrNull()?.id,
+    albumId = album?.id
+)
+
+fun EpisodeItem.toSnitifySong(): Song = Song(
+    id = id,
+    title = title,
+    artist = author?.name ?: podcast?.name ?: "Podcast",
+    album = podcast?.name ?: "Podcast",
+    duration = duration ?: 0,
+    coverUrl = thumbnail ?: "",
+    artistId = author?.id,
+    isEpisode = true,
+    podcastId = podcast?.id
+)
 
 class MusicRepository {
 
@@ -14,16 +66,7 @@ class MusicRepository {
         try {
             val homePage = YouTube.home().getOrNull()
             val songs = homePage?.sections?.flatMap { section ->
-                section.items.filterIsInstance<SongItem>().map { songItem ->
-                    Song(
-                        id = songItem.id,
-                        title = songItem.title,
-                        artist = songItem.artists.joinToString(", ") { it.name },
-                        album = songItem.album?.name ?: "Unknown Album",
-                        duration = songItem.duration ?: 0,
-                        coverUrl = songItem.thumbnail ?: ""
-                    )
-                }
+                section.items.filterIsInstance<SongItem>().map { it.toSnitifySong() }
             } ?: emptyList()
 
             if (songs.isNotEmpty()) {
@@ -43,14 +86,81 @@ class MusicRepository {
     suspend fun searchSongs(query: String): Result<List<Song>> = withContext(Dispatchers.IO) {
         runCatching {
             val result = YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrThrow()
-            result.items.filterIsInstance<SongItem>().map { songItem ->
-                Song(
-                    id = songItem.id,
-                    title = songItem.title,
-                    artist = songItem.artists.joinToString(", ") { it.name },
-                    album = songItem.album?.name ?: "Unknown Album",
-                    duration = songItem.duration ?: 0,
-                    coverUrl = songItem.thumbnail ?: ""
+            result.items.filterIsInstance<SongItem>().map { it.toSnitifySong() }
+        }
+    }
+
+    suspend fun searchSummary(query: String): Result<SearchSummaryPage> = withContext(Dispatchers.IO) {
+        YouTube.searchSummary(query)
+    }
+
+    suspend fun searchItems(query: String, filter: YouTube.SearchFilter): Result<List<YTItem>> = withContext(Dispatchers.IO) {
+        runCatching {
+            YouTube.search(query, filter).getOrThrow().items
+        }
+    }
+
+    suspend fun getArtistPage(browseIdOrName: String): Result<ArtistPage> = withContext(Dispatchers.IO) {
+        runCatching {
+            val resolvedId = if (browseIdOrName.startsWith("UC") || browseIdOrName.startsWith("FEmusic")) {
+                browseIdOrName
+            } else {
+                val searchRes = YouTube.search(browseIdOrName, YouTube.SearchFilter.FILTER_ARTIST).getOrThrow()
+                searchRes.items.filterIsInstance<ArtistItem>().firstOrNull()?.id
+                    ?: throw IllegalStateException("Artist not found: $browseIdOrName")
+            }
+            YouTube.artist(resolvedId).getOrThrow()
+        }
+    }
+
+    suspend fun getAlbumPage(browseId: String): Result<AlbumPage> = withContext(Dispatchers.IO) {
+        YouTube.album(browseId)
+    }
+
+    suspend fun getRemotePlaylistPage(playlistId: String): Result<PlaylistPage> = withContext(Dispatchers.IO) {
+        YouTube.playlist(playlistId)
+    }
+
+    suspend fun getPodcastPage(podcastId: String): Result<PodcastPage> = withContext(Dispatchers.IO) {
+        YouTube.podcast(podcastId)
+    }
+
+    suspend fun getPodcastDiscover(): Result<List<HomePage.Section>> = withContext(Dispatchers.IO) {
+        runCatching {
+            YouTube.podcastDiscover().getOrThrow().sections
+        }
+    }
+
+    suspend fun getRadioSongs(videoId: String): Result<List<Song>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val nextResult = YouTube.next(WatchEndpoint(videoId = videoId)).getOrThrow()
+            nextResult.items.map { it.toSnitifySong() }
+        }
+    }
+
+    suspend fun getLanguagePage(language: String): Result<LanguagePageData> = withContext(Dispatchers.IO) {
+        runCatching {
+            coroutineScope {
+                val songsDeferred = async {
+                    YouTube.search("$language top hits", YouTube.SearchFilter.FILTER_SONG)
+                        .getOrNull()?.items?.filterIsInstance<SongItem>()?.map { it.toSnitifySong() }
+                        .orEmpty()
+                }
+                val albumsDeferred = async {
+                    YouTube.search("$language hits", YouTube.SearchFilter.FILTER_ALBUM)
+                        .getOrNull()?.items?.filterIsInstance<AlbumItem>()
+                        .orEmpty()
+                }
+                val artistsDeferred = async {
+                    YouTube.search("$language singers", YouTube.SearchFilter.FILTER_ARTIST)
+                        .getOrNull()?.items?.filterIsInstance<ArtistItem>()
+                        .orEmpty()
+                }
+                LanguagePageData(
+                    language = language,
+                    songs = songsDeferred.await(),
+                    albums = albumsDeferred.await(),
+                    artists = artistsDeferred.await()
                 )
             }
         }

@@ -6,8 +6,21 @@ import androidx.lifecycle.viewModelScope
 import com.snitrix.snitify.data.model.HomeShelf
 import com.snitrix.snitify.data.model.Song
 import com.snitrix.snitify.data.repository.HomeFeedCacheManager
+import com.snitrix.snitify.data.repository.LanguagePageData
 import com.snitrix.snitify.data.repository.MusicRepository
+import com.snitrix.snitify.data.repository.SearchFilterType
+import com.snitrix.snitify.data.repository.toSnitifySong
 import com.snitrix.snitify.playback.PlaybackManager
+import com.metrolist.innertube.YouTube
+import com.metrolist.innertube.models.YTItem
+import com.metrolist.innertube.pages.AlbumPage
+import com.metrolist.innertube.pages.ArtistPage
+import com.metrolist.innertube.pages.HomePage
+import com.metrolist.innertube.pages.PlaylistPage
+import com.metrolist.innertube.pages.PodcastPage
+import com.metrolist.innertube.pages.SearchSummaryPage
+import com.snitrix.snitify.data.db.FollowedPodcast
+import com.snitrix.snitify.data.db.MonthlyListeningStats
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,10 +48,10 @@ import com.snitrix.snitify.data.lyrics.LyricsRepository
 import com.snitrix.snitify.data.lyrics.LyricsResult
 import com.snitrix.snitify.data.lyrics.LyricsUiState
 import android.os.SystemClock
-import com.metrolist.innertube.YouTube
-import com.metrolist.innertube.pages.HomePage
 
 import com.metrolist.innertube.models.ArtistItem
+import com.metrolist.innertube.models.SongItem
+import kotlinx.coroutines.delay
 
 enum class TrackTransitionType {
     NONE,
@@ -383,6 +396,98 @@ class MusicViewModel(
     private val _searchHistory = MutableStateFlow<List<String>>(emptyList())
     val searchHistory: StateFlow<List<String>> = _searchHistory.asStateFlow()
 
+    private val _searchFilter = MutableStateFlow(SearchFilterType.ALL)
+    val searchFilter: StateFlow<SearchFilterType> = _searchFilter.asStateFlow()
+
+    private val _hasSubmittedSearch = MutableStateFlow(false)
+    val hasSubmittedSearch: StateFlow<Boolean> = _hasSubmittedSearch.asStateFlow()
+
+    private val _searchSummary = MutableStateFlow<SearchSummaryPage?>(null)
+    val searchSummary: StateFlow<SearchSummaryPage?> = _searchSummary.asStateFlow()
+
+    private val _filteredSearchItems = MutableStateFlow<List<YTItem>>(emptyList())
+    val filteredSearchItems: StateFlow<List<YTItem>> = _filteredSearchItems.asStateFlow()
+
+    private val _perFilterResults = MutableStateFlow<Map<SearchFilterType, List<YTItem>>>(emptyMap())
+    val perFilterResults: StateFlow<Map<SearchFilterType, List<YTItem>>> = _perFilterResults.asStateFlow()
+
+    private val _loadingFilters = MutableStateFlow<Set<SearchFilterType>>(emptySet())
+    val loadingFilters: StateFlow<Set<SearchFilterType>> = _loadingFilters.asStateFlow()
+
+    private val filterJobs = mutableMapOf<SearchFilterType, Job>()
+
+    // Artist, Album & Language Detail State
+    private val _artistPage = MutableStateFlow<ArtistPage?>(null)
+    val artistPage: StateFlow<ArtistPage?> = _artistPage.asStateFlow()
+
+    private val _loadedArtistKey = MutableStateFlow<String?>(null)
+    val loadedArtistKey: StateFlow<String?> = _loadedArtistKey.asStateFlow()
+
+    private val _isLoadingArtist = MutableStateFlow(false)
+    val isLoadingArtist: StateFlow<Boolean> = _isLoadingArtist.asStateFlow()
+
+    private val _albumPage = MutableStateFlow<AlbumPage?>(null)
+    val albumPage: StateFlow<AlbumPage?> = _albumPage.asStateFlow()
+
+    private val _loadedAlbumKey = MutableStateFlow<String?>(null)
+    val loadedAlbumKey: StateFlow<String?> = _loadedAlbumKey.asStateFlow()
+
+    private val _isLoadingAlbum = MutableStateFlow(false)
+    val isLoadingAlbum: StateFlow<Boolean> = _isLoadingAlbum.asStateFlow()
+
+    private val _languagePage = MutableStateFlow<LanguagePageData?>(null)
+    val languagePage: StateFlow<LanguagePageData?> = _languagePage.asStateFlow()
+
+    private val _loadedLanguageKey = MutableStateFlow<String?>(null)
+    val loadedLanguageKey: StateFlow<String?> = _loadedLanguageKey.asStateFlow()
+
+    private val _isLoadingLanguage = MutableStateFlow(false)
+    val isLoadingLanguage: StateFlow<Boolean> = _isLoadingLanguage.asStateFlow()
+
+    private val _remotePlaylistPage = MutableStateFlow<PlaylistPage?>(null)
+    val remotePlaylistPage: StateFlow<PlaylistPage?> = _remotePlaylistPage.asStateFlow()
+
+    private val _loadedRemotePlaylistKey = MutableStateFlow<String?>(null)
+    val loadedRemotePlaylistKey: StateFlow<String?> = _loadedRemotePlaylistKey.asStateFlow()
+
+    private val _isLoadingRemotePlaylist = MutableStateFlow(false)
+    val isLoadingRemotePlaylist: StateFlow<Boolean> = _isLoadingRemotePlaylist.asStateFlow()
+
+    // Podcast State
+    private val _podcastDiscoverSections = MutableStateFlow<List<HomePage.Section>>(emptyList())
+    val podcastDiscoverSections: StateFlow<List<HomePage.Section>> = _podcastDiscoverSections.asStateFlow()
+
+    private val _isLoadingPodcastDiscover = MutableStateFlow(false)
+    val isLoadingPodcastDiscover: StateFlow<Boolean> = _isLoadingPodcastDiscover.asStateFlow()
+
+    private val _podcastPage = MutableStateFlow<PodcastPage?>(null)
+    val podcastPage: StateFlow<PodcastPage?> = _podcastPage.asStateFlow()
+
+    private val _isLoadingPodcast = MutableStateFlow(false)
+    val isLoadingPodcast: StateFlow<Boolean> = _isLoadingPodcast.asStateFlow()
+
+    private val _followedPodcasts = MutableStateFlow<List<FollowedPodcast>>(emptyList())
+    val followedPodcasts: StateFlow<List<FollowedPodcast>> = _followedPodcasts.asStateFlow()
+
+    private val _playbackSpeed = MutableStateFlow(1.0f)
+    val playbackSpeed: StateFlow<Float> = _playbackSpeed.asStateFlow()
+
+    // Listening Stats State
+    private val _monthlyListeningStats = MutableStateFlow(MonthlyListeningStats(0L, 0, null, 0, emptyList()))
+    val monthlyListeningStats: StateFlow<MonthlyListeningStats> = _monthlyListeningStats.asStateFlow()
+
+    // Mood Radio State
+    private val _isBuildingRadio = MutableStateFlow(false)
+    val isBuildingRadio: StateFlow<Boolean> = _isBuildingRadio.asStateFlow()
+
+    private val _activeRadioSeed = MutableStateFlow<String?>(null)
+    val activeRadioSeed: StateFlow<String?> = _activeRadioSeed.asStateFlow()
+
+    private var activeListeningSong: Song? = null
+    private var activeListeningAccumulatedMs: Long = 0L
+    private var lastListeningTickElapsedMs: Long = 0L
+    private var lastSavedEpisodeProgressAtMs: Long = 0L
+
     // Import State
     private val _importProgressState = MutableStateFlow<ImportProgressState?>(null)
     val importProgressState: StateFlow<ImportProgressState?> = _importProgressState.asStateFlow()
@@ -568,6 +673,43 @@ class MusicViewModel(
 
         // Configure playback manager listener
         PlaybackManager.setOnStateChangeListener { playing, progress, duration, loading ->
+            val nowElapsed = SystemClock.elapsedRealtime()
+            val tracked = activeListeningSong
+            val current = _currentTrack.value
+            if (tracked != null && current != null && tracked.id == current.id) {
+                if (playing && lastListeningTickElapsedMs > 0L) {
+                    val delta = (nowElapsed - lastListeningTickElapsedMs).coerceIn(0L, 5_000L)
+                    activeListeningAccumulatedMs += delta
+                }
+                if (!playing && activeListeningAccumulatedMs >= 5_000L) {
+                    val toFlush = activeListeningAccumulatedMs
+                    activeListeningAccumulatedMs = 0L
+                    viewModelScope.launch(Dispatchers.IO) {
+                        DatabaseManager.recordListeningEvent(tracked, toFlush)
+                        _monthlyListeningStats.value = DatabaseManager.getMonthlyListeningStats()
+                    }
+                }
+            } else {
+                if (tracked != null && activeListeningAccumulatedMs >= 5_000L) {
+                    val toFlush = activeListeningAccumulatedMs
+                    viewModelScope.launch(Dispatchers.IO) {
+                        DatabaseManager.recordListeningEvent(tracked, toFlush)
+                        _monthlyListeningStats.value = DatabaseManager.getMonthlyListeningStats()
+                    }
+                }
+                activeListeningSong = current
+                activeListeningAccumulatedMs = 0L
+            }
+            lastListeningTickElapsedMs = if (playing) nowElapsed else 0L
+
+            if (current?.isEpisode == true && playing && nowElapsed - lastSavedEpisodeProgressAtMs > 5_000L) {
+                lastSavedEpisodeProgressAtMs = nowElapsed
+                val dur = if (duration > 0L) duration else _durationMs.value
+                viewModelScope.launch(Dispatchers.IO) {
+                    DatabaseManager.saveEpisodeProgress(current.id, progress, dur)
+                }
+            }
+
             _isPlaying.value = playing
             _progressMs.value = progress
             if (duration > 0) {
@@ -575,7 +717,7 @@ class MusicViewModel(
             }
             _isTrackLoading.value = loading
             baseProgressMs = progress
-            lastProgressUpdateTime = SystemClock.elapsedRealtime()
+            lastProgressUpdateTime = nowElapsed
         }
 
         // Configure auto-advance when a track ends
@@ -612,7 +754,9 @@ class MusicViewModel(
                     val q = query.trim()
                     if (q.length >= 2) {
                         repository.getSuggestions(q).onSuccess { suggestions ->
-                            _searchSuggestions.value = suggestions
+                            if (_searchQuery.value.trim() == q) {
+                                _searchSuggestions.value = suggestions
+                            }
                         }.onFailure {
                             Timber.e(it, "Failed to get suggestions")
                         }
@@ -620,17 +764,14 @@ class MusicViewModel(
                         if (lastSearchedQuery != q) {
                             activeSearchJob?.cancel()
                             activeSearchJob = viewModelScope.launch {
-                                _isSearching.value = true
-                                lastSearchedQuery = q
-                                repository.searchSongs(q).onSuccess { songs ->
-                                    _searchResults.value = songs
-                                }.onFailure {
-                                    Timber.e(it, "Search failed for: $q")
+                                delay(400)
+                                if (_searchQuery.value.trim() == q && lastSearchedQuery != q) {
+                                    performSearch(q, saveToHistory = false)
                                 }
-                                _isSearching.value = false
                             }
                         }
                     } else {
+                        activeSearchJob?.cancel()
                         _searchSuggestions.value = emptyList()
                         _searchResults.value = emptyList()
                         lastSearchedQuery = ""
@@ -653,36 +794,155 @@ class MusicViewModel(
 
     fun setSearchQuery(query: String) {
         _searchQuery.value = query
-        if (query.isEmpty()) {
+        if (query.isEmpty() || query.trim() != lastSearchedQuery) {
+            _searchFilter.value = SearchFilterType.ALL
+            _hasSubmittedSearch.value = false
+            _searchSummary.value = null
             _searchResults.value = emptyList()
+            _perFilterResults.value = emptyMap()
+            _filteredSearchItems.value = emptyList()
+            _loadingFilters.value = emptySet()
+            filterJobs.values.forEach { it.cancel() }
+            filterJobs.clear()
+        }
+        if (query.isEmpty()) {
+            activeSearchJob?.cancel()
             _searchSuggestions.value = emptyList()
             lastSearchedQuery = ""
         }
     }
 
-    fun performSearch(query: String) {
+    fun setSearchFilter(filter: SearchFilterType) {
+        if (_searchFilter.value != filter) {
+            _searchFilter.value = filter
+        }
+        val currentQuery = _searchQuery.value.trim()
+        if (_hasSubmittedSearch.value && currentQuery.isNotBlank()) {
+            ensureFilterLoaded(filter, currentQuery)
+        }
+    }
+
+    fun performSearch(query: String, saveToHistory: Boolean = true) {
         val q = query.trim()
         if (q.isBlank()) return
-        if (lastSearchedQuery == q && _searchResults.value.isNotEmpty()) return
-
-        _searchQuery.value = q
-        _searchSuggestions.value = emptyList()
-
-        viewModelScope.launch(Dispatchers.IO) {
-            DatabaseManager.addSearchHistory(q)
-            _searchHistory.value = DatabaseManager.getSearchHistory()
-        }
 
         activeSearchJob?.cancel()
-        activeSearchJob = viewModelScope.launch {
-            _isSearching.value = true
+        if (_searchQuery.value != q && saveToHistory) {
+            _searchQuery.value = q
+        }
+        if (saveToHistory) {
+            _searchSuggestions.value = emptyList()
+        }
+        _searchFilter.value = SearchFilterType.ALL
+        _hasSubmittedSearch.value = true
+
+        if (lastSearchedQuery != q) {
             lastSearchedQuery = q
-            repository.searchSongs(q).onSuccess { songs ->
-                _searchResults.value = songs
-            }.onFailure {
-                Timber.e(it, "Search failed for: $q")
+            _searchSummary.value = null
+            _searchResults.value = emptyList()
+            _perFilterResults.value = emptyMap()
+            _filteredSearchItems.value = emptyList()
+            _loadingFilters.value = emptySet()
+            filterJobs.values.forEach { it.cancel() }
+            filterJobs.clear()
+        }
+
+        if (saveToHistory) {
+            viewModelScope.launch(Dispatchers.IO) {
+                DatabaseManager.addSearchHistory(q)
+                _searchHistory.value = DatabaseManager.getSearchHistory()
             }
-            _isSearching.value = false
+        }
+
+        ensureFilterLoaded(SearchFilterType.ALL, q)
+        ensureFilterLoaded(SearchFilterType.SONGS, q)
+    }
+
+    fun ensureFilterLoaded(filter: SearchFilterType, queryOverride: String? = null) {
+        val q = (queryOverride ?: _searchQuery.value).trim()
+        if (q.isBlank() || !_hasSubmittedSearch.value) return
+        if (lastSearchedQuery != q) return
+
+        val alreadyLoaded = when (filter) {
+            SearchFilterType.ALL -> _searchSummary.value != null
+            SearchFilterType.SONGS -> _searchResults.value.isNotEmpty() && _perFilterResults.value.containsKey(SearchFilterType.SONGS)
+            else -> _perFilterResults.value.containsKey(filter)
+        }
+        if (alreadyLoaded || _loadingFilters.value.contains(filter)) return
+
+        filterJobs[filter]?.cancel()
+        _loadingFilters.value = _loadingFilters.value + filter
+        if (filter == _searchFilter.value) {
+            _isSearching.value = true
+        }
+
+        filterJobs[filter] = viewModelScope.launch {
+            try {
+                when (filter) {
+                    SearchFilterType.ALL -> {
+                        repository.searchSummary(q).onSuccess { summary ->
+                            if (lastSearchedQuery == q) {
+                                _searchSummary.value = summary
+                                val songs = summary.summaries.flatMap { it.items }
+                                    .filterIsInstance<com.metrolist.innertube.models.SongItem>()
+                                    .map { it.toSnitifySong() }
+                                if (_searchResults.value.isEmpty()) {
+                                    _searchResults.value = songs
+                                }
+                            }
+                        }.onFailure {
+                            Timber.e(it, "Search summary failed for: $q")
+                        }
+                    }
+                    SearchFilterType.SONGS -> {
+                        repository.searchSongs(q).onSuccess { songs ->
+                            if (lastSearchedQuery == q) {
+                                _searchResults.value = songs
+                                _perFilterResults.value = _perFilterResults.value + (SearchFilterType.SONGS to emptyList())
+                            }
+                        }.onFailure {
+                            Timber.e(it, "Song search failed for: $q")
+                        }
+                    }
+                    SearchFilterType.ARTISTS -> {
+                        repository.searchItems(q, YouTube.SearchFilter.FILTER_ARTIST).onSuccess { items ->
+                            if (lastSearchedQuery == q) {
+                                _perFilterResults.value = _perFilterResults.value + (SearchFilterType.ARTISTS to items)
+                                if (_searchFilter.value == filter) _filteredSearchItems.value = items
+                            }
+                        }.onFailure { Timber.e(it, "Artist search failed for: $q") }
+                    }
+                    SearchFilterType.ALBUMS -> {
+                        repository.searchItems(q, YouTube.SearchFilter.FILTER_ALBUM).onSuccess { items ->
+                            if (lastSearchedQuery == q) {
+                                _perFilterResults.value = _perFilterResults.value + (SearchFilterType.ALBUMS to items)
+                                if (_searchFilter.value == filter) _filteredSearchItems.value = items
+                            }
+                        }.onFailure { Timber.e(it, "Album search failed for: $q") }
+                    }
+                    SearchFilterType.PLAYLISTS -> {
+                        repository.searchItems(q, YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST).onSuccess { items ->
+                            if (lastSearchedQuery == q) {
+                                _perFilterResults.value = _perFilterResults.value + (SearchFilterType.PLAYLISTS to items)
+                                if (_searchFilter.value == filter) _filteredSearchItems.value = items
+                            }
+                        }.onFailure { Timber.e(it, "Playlist search failed for: $q") }
+                    }
+                    SearchFilterType.PODCASTS -> {
+                        repository.searchItems(q, YouTube.SearchFilter.FILTER_PODCAST).onSuccess { items ->
+                            if (lastSearchedQuery == q) {
+                                _perFilterResults.value = _perFilterResults.value + (SearchFilterType.PODCASTS to items)
+                                if (_searchFilter.value == filter) _filteredSearchItems.value = items
+                            }
+                        }.onFailure { Timber.e(it, "Podcast search failed for: $q") }
+                    }
+                }
+            } finally {
+                _loadingFilters.value = _loadingFilters.value - filter
+                if (filter == _searchFilter.value) {
+                    _isSearching.value = false
+                }
+            }
         }
     }
 
@@ -927,6 +1187,18 @@ class MusicViewModel(
         val isOffline = localPath != null
 
         PlaybackManager.play(context, highResSong.id, localPath, highResSong.title, highResSong.artist, highResSong.coverUrl)
+
+        if (highResSong.isEpisode) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val saved = DatabaseManager.getEpisodeProgress(highResSong.id)
+                if (saved != null && saved.positionMs > 5_000L && (saved.durationMs <= 0L || saved.positionMs < saved.durationMs - 10_000L)) {
+                    withContext(Dispatchers.Main) {
+                        PlaybackManager.setPendingSeek(saved.positionMs)
+                        _progressMs.value = saved.positionMs
+                    }
+                }
+            }
+        }
 
         // Pre-fetch stream URL for the next song in the queue for smooth auto-play
         val nextIdx = currentQueue.indexOfFirst { it.id == highResSong.id }
@@ -1640,6 +1912,281 @@ class MusicViewModel(
         _queue.value = currentQueue
     }
 
+    fun removeFromQueue(index: Int) {
+        val currentQueue = _queue.value.toMutableList()
+        if (index !in currentQueue.indices) return
+        val removed = currentQueue.removeAt(index)
+        _queue.value = currentQueue
+        _userManualQueue.value = _userManualQueue.value.filterNot { it.id == removed.id }
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        val currentQueue = _queue.value.toMutableList()
+        if (fromIndex !in currentQueue.indices || toIndex !in currentQueue.indices) return
+        val item = currentQueue.removeAt(fromIndex)
+        currentQueue.add(toIndex, item)
+        _queue.value = currentQueue
+    }
+
+    fun clearQueue() {
+        val current = _currentTrack.value
+        _userManualQueue.value = emptyList()
+        _queue.value = if (current != null) listOf(current) else emptyList()
+    }
+
+    private var artistLoadJob: Job? = null
+    private var albumLoadJob: Job? = null
+    private var languageLoadJob: Job? = null
+    private var remotePlaylistLoadJob: Job? = null
+
+    fun loadArtistPage(browseIdOrName: String) {
+        if (_loadedArtistKey.value == browseIdOrName && _artistPage.value != null && !_isLoadingArtist.value) return
+        artistLoadJob?.cancel()
+        _artistPage.value = null
+        _loadedArtistKey.value = browseIdOrName
+        _isLoadingArtist.value = true
+        artistLoadJob = viewModelScope.launch {
+            repository.getArtistPage(browseIdOrName).onSuccess { page ->
+                _artistPage.value = page
+            }.onFailure {
+                Timber.e(it, "Failed to load artist page for $browseIdOrName")
+            }
+            _isLoadingArtist.value = false
+        }
+    }
+
+    fun loadAlbumPage(browseId: String) {
+        if (_loadedAlbumKey.value == browseId && _albumPage.value != null && !_isLoadingAlbum.value) return
+        albumLoadJob?.cancel()
+        _albumPage.value = null
+        _loadedAlbumKey.value = browseId
+        _isLoadingAlbum.value = true
+        albumLoadJob = viewModelScope.launch {
+            repository.getAlbumPage(browseId).onSuccess { page ->
+                _albumPage.value = page
+            }.onFailure {
+                Timber.e(it, "Failed to load album page for $browseId")
+            }
+            _isLoadingAlbum.value = false
+        }
+    }
+
+    fun loadLanguagePage(language: String) {
+        if (_loadedLanguageKey.value == language && _languagePage.value != null && !_isLoadingLanguage.value) return
+        languageLoadJob?.cancel()
+        _languagePage.value = null
+        _loadedLanguageKey.value = language
+        _isLoadingLanguage.value = true
+        languageLoadJob = viewModelScope.launch {
+            repository.getLanguagePage(language).onSuccess { page ->
+                _languagePage.value = page
+            }.onFailure {
+                Timber.e(it, "Failed to load language page for $language")
+            }
+            _isLoadingLanguage.value = false
+        }
+    }
+
+    fun loadRemotePlaylistPage(playlistId: String) {
+        if (_loadedRemotePlaylistKey.value == playlistId && _remotePlaylistPage.value != null && !_isLoadingRemotePlaylist.value) return
+        remotePlaylistLoadJob?.cancel()
+        _remotePlaylistPage.value = null
+        _loadedRemotePlaylistKey.value = playlistId
+        _isLoadingRemotePlaylist.value = true
+        remotePlaylistLoadJob = viewModelScope.launch {
+            repository.getRemotePlaylistPage(playlistId).onSuccess { page ->
+                _remotePlaylistPage.value = page
+            }.onFailure {
+                Timber.e(it, "Failed to load remote playlist $playlistId")
+            }
+            _isLoadingRemotePlaylist.value = false
+        }
+    }
+
+    private var topResultPlayJob: Job? = null
+
+    fun playAlbumById(browseId: String, fallbackTitle: String) {
+        topResultPlayJob?.cancel()
+        topResultPlayJob = viewModelScope.launch {
+            val cached = if (_loadedAlbumKey.value == browseId) _albumPage.value else null
+            val page = cached ?: repository.getAlbumPage(browseId).getOrNull()
+            val songs = page?.songs?.map { it.toSnitifySong() }.orEmpty()
+            if (songs.isNotEmpty()) {
+                playSongFromList(
+                    songs.first(),
+                    songs,
+                    sourceHeader = "PLAYING ALBUM",
+                    sourceTitle = page?.album?.title ?: fallbackTitle
+                )
+            }
+        }
+    }
+
+    fun playRemotePlaylistById(playlistId: String, fallbackTitle: String) {
+        topResultPlayJob?.cancel()
+        topResultPlayJob = viewModelScope.launch {
+            val cached = if (_loadedRemotePlaylistKey.value == playlistId) _remotePlaylistPage.value else null
+            val page = cached ?: repository.getRemotePlaylistPage(playlistId).getOrNull()
+            val songs = page?.songs?.map { it.toSnitifySong() }.orEmpty()
+            if (songs.isNotEmpty()) {
+                playSongFromList(
+                    songs.first(),
+                    songs,
+                    sourceHeader = "PLAYING PLAYLIST",
+                    sourceTitle = page?.playlist?.title ?: fallbackTitle
+                )
+            }
+        }
+    }
+
+    fun playArtistById(browseId: String, artistName: String) {
+        topResultPlayJob?.cancel()
+        topResultPlayJob = viewModelScope.launch {
+            val cached = if (_loadedArtistKey.value == browseId) _artistPage.value else null
+            val page = cached ?: repository.getArtistPage(browseId).getOrNull()
+            val songs = page?.sections
+                ?.flatMap { it.items }
+                ?.filterIsInstance<SongItem>()
+                ?.distinctBy { it.id }
+                ?.map { it.toSnitifySong() }
+                .orEmpty()
+            if (songs.isNotEmpty()) {
+                playSongFromList(
+                    songs.first(),
+                    songs,
+                    sourceHeader = "PLAYING ARTIST",
+                    sourceTitle = page?.artist?.title ?: artistName
+                )
+            }
+        }
+    }
+
+    fun playPodcastById(podcastId: String, fallbackTitle: String) {
+        topResultPlayJob?.cancel()
+        topResultPlayJob = viewModelScope.launch {
+            val page = repository.getPodcastPage(podcastId).getOrNull()
+            val episodes = page?.episodes?.map { it.toSnitifySong() }.orEmpty()
+            if (episodes.isNotEmpty()) {
+                playSongFromList(
+                    episodes.first(),
+                    episodes,
+                    sourceHeader = "PLAYING PODCAST",
+                    sourceTitle = page?.podcast?.title ?: fallbackTitle
+                )
+            }
+        }
+    }
+
+    fun loadPodcastDiscover() {
+        if (_podcastDiscoverSections.value.isNotEmpty()) return
+        viewModelScope.launch {
+            _isLoadingPodcastDiscover.value = true
+            repository.getPodcastDiscover().onSuccess { sections ->
+                _podcastDiscoverSections.value = sections
+            }.onFailure {
+                Timber.e(it, "Failed to load podcast discover")
+            }
+            refreshFollowedPodcasts()
+            _isLoadingPodcastDiscover.value = false
+        }
+    }
+
+    fun loadPodcastPage(podcastId: String) {
+        viewModelScope.launch {
+            _isLoadingPodcast.value = true
+            _podcastPage.value = null
+            repository.getPodcastPage(podcastId).onSuccess { page ->
+                _podcastPage.value = page
+            }.onFailure {
+                Timber.e(it, "Failed to load podcast page for $podcastId")
+            }
+            refreshFollowedPodcasts()
+            _isLoadingPodcast.value = false
+        }
+    }
+
+    fun refreshFollowedPodcasts() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _followedPodcasts.value = DatabaseManager.getFollowedPodcasts()
+        }
+    }
+
+    fun toggleFollowPodcast(podcastId: String, title: String, author: String, thumbnail: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (DatabaseManager.isPodcastFollowed(podcastId)) {
+                DatabaseManager.unfollowPodcast(podcastId)
+            } else {
+                DatabaseManager.followPodcast(podcastId, title, author, thumbnail)
+            }
+            _followedPodcasts.value = DatabaseManager.getFollowedPodcasts()
+        }
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        _playbackSpeed.value = PlaybackManager.setPlaybackSpeed(speed)
+    }
+
+    fun cyclePlaybackSpeed() {
+        val speeds = listOf(1.0f, 1.2f, 1.5f, 1.8f, 2.0f)
+        val curr = _playbackSpeed.value
+        val nextIdx = (speeds.indexOfFirst { kotlin.math.abs(it - curr) < 0.05f } + 1) % speeds.size
+        setPlaybackSpeed(speeds[nextIdx])
+    }
+
+    fun skipRelative(deltaMs: Long) {
+        PlaybackManager.skipRelative(deltaMs)
+    }
+
+    fun refreshListeningStats() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _monthlyListeningStats.value = DatabaseManager.getMonthlyListeningStats()
+        }
+    }
+
+    fun startRadioFromSong(song: Song, label: String? = null) {
+        viewModelScope.launch {
+            _isBuildingRadio.value = true
+            _activeRadioSeed.value = label ?: "${song.title} Radio"
+            repository.getRadioSongs(song.id).onSuccess { radioTracks ->
+                val list = (listOf(song) + radioTracks).distinctBy { it.id }
+                if (list.isNotEmpty()) {
+                    playSongFromList(
+                        song = list.first(),
+                        list = list,
+                        sourceHeader = "PLAYING RADIO",
+                        sourceTitle = label ?: song.title
+                    )
+                }
+            }.onFailure {
+                Timber.e(it, "Failed to start radio from ${song.title}")
+            }
+            _isBuildingRadio.value = false
+        }
+    }
+
+    fun startMoodRadio(moodQuery: String) {
+        viewModelScope.launch {
+            _isBuildingRadio.value = true
+            _activeRadioSeed.value = moodQuery
+            repository.searchSongs(moodQuery).onSuccess { songs ->
+                val seed = songs.firstOrNull()
+                if (seed != null) {
+                    val radio = repository.getRadioSongs(seed.id).getOrNull().orEmpty()
+                    val combined = (listOf(seed) + radio + songs).distinctBy { it.id }
+                    playSongFromList(
+                        song = combined.first(),
+                        list = combined,
+                        sourceHeader = "MOOD RADIO",
+                        sourceTitle = moodQuery
+                    )
+                }
+            }.onFailure {
+                Timber.e(it, "Failed to start mood radio for $moodQuery")
+            }
+            _isBuildingRadio.value = false
+        }
+    }
+
     fun removeFromRecentlyPlayed(song: Song) {
         viewModelScope.launch(Dispatchers.IO) {
             DatabaseManager.removeRecentlyPlayed(song.id)
@@ -1665,6 +2212,31 @@ class MusicViewModel(
         }
         DatabaseManager.createPlaylist(trimmed, logoPath)
         refreshPlaylists()
+        return true
+    }
+
+    fun saveRemotePlaylistToLibrary(name: String, coverUrl: String?, songs: List<Song>): Boolean {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return false
+        val existing = _playlists.value.firstOrNull { it.name.trim().equals(trimmed, ignoreCase = true) }
+        if (existing != null) return false
+        DatabaseManager.createPlaylist(trimmed, coverUrl)
+        refreshPlaylists()
+        val created = _playlists.value.firstOrNull { it.name.trim().equals(trimmed, ignoreCase = true) }
+        if (created != null) {
+            songs.forEach { song ->
+                DatabaseManager.addSongToPlaylist(
+                    playlistId = created.id,
+                    songId = song.id,
+                    title = song.title,
+                    artist = song.artist,
+                    album = song.album,
+                    duration = song.duration,
+                    coverUrl = song.coverUrl
+                )
+            }
+            refreshPlaylists()
+        }
         return true
     }
 
@@ -1729,6 +2301,16 @@ class MusicViewModel(
     fun downloadTrack(song: Song) {
         DownloadManager.downloadTrack(context, song)
         _downloadBannerEvent.value = song
+    }
+
+    fun downloadAllTracks(songs: List<Song>): Int {
+        val count = DownloadManager.downloadAll(context, songs)
+        if (count > 0) {
+            songs.firstOrNull { !it.isLocal && !it.id.startsWith("local_") }?.let {
+                _downloadBannerEvent.value = it
+            }
+        }
+        return count
     }
 
     fun cancelDownload(songId: String) {

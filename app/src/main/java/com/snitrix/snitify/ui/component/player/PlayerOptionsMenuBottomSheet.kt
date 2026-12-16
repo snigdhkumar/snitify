@@ -313,7 +313,7 @@ fun PlayerOptionsMenuBottomSheet(
                         modifier = Modifier
                             .size(28.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF2E2E2E)),
+                            .background(if (appColors.isLight) appColors.surface else Color(0xFF2E2E2E)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -497,7 +497,7 @@ fun PlayerOptionsMenuBottomSheet(
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_lyrics_24),
                         contentDescription = null,
-                        tint = if (lyricsEnabled) SpotifyGreen else textPrimary,
+                        tint = if (lyricsEnabled) appColors.primaryAccent else textPrimary,
                         modifier = Modifier.size(24.dp)
                     )
 
@@ -512,7 +512,7 @@ fun PlayerOptionsMenuBottomSheet(
                         )
                         Text(
                             text = if (lyricsEnabled) "Tap to hide lyrics" else "Tap to show lyrics",
-                            color = TextSubtle,
+                            color = textSecondary,
                             fontSize = 12.sp
                         )
                     }
@@ -630,7 +630,7 @@ fun PlayerOptionsMenuBottomSheet(
                 ) {
                     Text(
                         text = "Cancel",
-                        color = TextSubtle,
+                        color = textSecondary,
                         fontWeight = FontWeight.Medium,
                         fontSize = 15.sp
                     )
@@ -699,7 +699,7 @@ fun PlayerOptionsMenuBottomSheet(
                 ) {
                     Text(
                         text = "Cancel",
-                        color = TextSubtle,
+                        color = textSecondary,
                         fontWeight = FontWeight.Medium,
                         fontSize = 15.sp
                     )

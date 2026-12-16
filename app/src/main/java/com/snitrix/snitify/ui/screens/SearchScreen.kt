@@ -1,13 +1,23 @@
 package com.snitrix.snitify.ui.screens
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,7 +40,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -39,6 +54,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -59,7 +75,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -105,8 +123,19 @@ import com.snitrix.snitify.ui.theme.SpotifyGreen
 import com.snitrix.snitify.ui.theme.SpotifyTextSubdued
 import com.snitrix.snitify.ui.theme.TextPrimary
 import com.snitrix.snitify.ui.theme.TextSecondary
+import com.metrolist.innertube.models.AlbumItem
+import com.metrolist.innertube.models.ArtistItem
+import com.metrolist.innertube.models.EpisodeItem
+import com.metrolist.innertube.models.PlaylistItem
+import com.metrolist.innertube.models.PodcastItem
+import com.metrolist.innertube.models.SongItem
+import com.metrolist.innertube.models.YTItem
+import com.snitrix.snitify.data.repository.SearchFilterType
+import com.snitrix.snitify.data.repository.toSnitifySong
+import com.snitrix.snitify.ui.component.playlist.PlayPauseLoadingIcon
 import com.snitrix.snitify.ui.component.player.PlayerOptionsMenuBottomSheet
 import com.snitrix.snitify.ui.viewmodel.MusicViewModel
+import com.snitrix.snitify.utils.toHighResThumbnail
 
 enum class SearchScreenMode {
     GLOBAL,
@@ -121,6 +150,12 @@ fun SearchScreen(
     playlistId: Long?,
     onDismiss: () -> Unit,
     onOpenProfile: () -> Unit = {},
+    onNavigateToArtist: (String) -> Unit = {},
+    onNavigateToAlbum: (String) -> Unit = {},
+    onNavigateToPlaylist: (String) -> Unit = {},
+    onNavigateToPodcast: (String) -> Unit = {},
+    onOpenMoodRadio: () -> Unit = {},
+    onOpenPodcastsHome: () -> Unit = {},
     modifier: Modifier = Modifier,
     isPlayerOpen: Boolean = false
 ) {
@@ -128,10 +163,17 @@ fun SearchScreen(
     val searchQuery by viewModel.searchQuery.collectAsState()
     val searchSuggestions by viewModel.searchSuggestions.collectAsState()
     val searchResults by viewModel.searchResults.collectAsState()
+    val searchSummary by viewModel.searchSummary.collectAsState()
+    val perFilterResults by viewModel.perFilterResults.collectAsState()
+    val loadingFilters by viewModel.loadingFilters.collectAsState()
+    val hasSubmittedSearch by viewModel.hasSubmittedSearch.collectAsState()
+    val searchFilter by viewModel.searchFilter.collectAsState()
     val searchHistory by viewModel.searchHistory.collectAsState()
     val isSearching by viewModel.isSearching.collectAsState()
     val currentTrack by viewModel.currentTrack.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
+    val isTrackLoading by viewModel.isTrackLoading.collectAsState()
+    val playbackSourceInfo by viewModel.playbackSourceInfo.collectAsState()
     val userPlaylists by viewModel.playlists.collectAsState()
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
@@ -153,6 +195,31 @@ fun SearchScreen(
     }
 
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+
+    val voiceIntent = remember {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak a song, artist, or podcast")
+        }
+    }
+    val hasVoiceRecognizer = remember(context) {
+        voiceIntent.resolveActivity(context.packageManager) != null
+    }
+    val voiceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spoken.isNullOrBlank()) {
+                textFieldValue = TextFieldValue(spoken, TextRange(spoken.length))
+                viewModel.performSearch(spoken)
+                focusManager.clearFocus()
+            }
+        }
+    }
 
     BackHandler(enabled = !isPlayerOpen) {
         if (searchQuery.isNotEmpty() || searchResults.isNotEmpty()) {
@@ -325,10 +392,104 @@ fun SearchScreen(
                                             textFieldValue = TextFieldValue("")
                                         }
                                 )
+                            } else if (hasVoiceRecognizer && mode == SearchScreenMode.GLOBAL) {
+                                Text(
+                                    text = "Voice",
+                                    color = appColors.primaryAccent,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = CircularSp,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(appColors.primaryAccent.copy(alpha = 0.14f))
+                                        .clickable { voiceLauncher.launch(voiceIntent) }
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
                             }
                         }
                     }
                 )
+            }
+
+            val pagerScope = rememberCoroutineScope()
+            val filterRowState = rememberLazyListState()
+            val filterPagerState = rememberPagerState(
+                initialPage = SearchFilterType.entries.indexOf(searchFilter).coerceAtLeast(0),
+                pageCount = { SearchFilterType.entries.size }
+            )
+            LaunchedEffect(filterPagerState.currentPage, hasSubmittedSearch) {
+                val pageIdx = filterPagerState.currentPage
+                val targetFilter = SearchFilterType.entries[pageIdx]
+                if (hasSubmittedSearch && mode == SearchScreenMode.GLOBAL && searchQuery.isNotEmpty()) {
+                    filterRowState.animateScrollToItem(pageIdx)
+                    viewModel.ensureFilterLoaded(targetFilter)
+                }
+            }
+            LaunchedEffect(filterPagerState.settledPage) {
+                val targetFilter = SearchFilterType.entries[filterPagerState.settledPage]
+                if (searchFilter != targetFilter && hasSubmittedSearch && mode == SearchScreenMode.GLOBAL) {
+                    viewModel.setSearchFilter(targetFilter)
+                }
+            }
+            LaunchedEffect(searchFilter, hasSubmittedSearch) {
+                val targetIdx = SearchFilterType.entries.indexOf(searchFilter).coerceAtLeast(0)
+                if (filterPagerState.currentPage != targetIdx) {
+                    if (!hasSubmittedSearch) {
+                        filterPagerState.scrollToPage(targetIdx)
+                        filterRowState.scrollToItem(targetIdx)
+                    } else {
+                        filterPagerState.animateScrollToPage(targetIdx)
+                    }
+                }
+            }
+
+            if (mode == SearchScreenMode.GLOBAL && hasSubmittedSearch && searchQuery.isNotEmpty()) {
+                LazyRow(
+                    state = filterRowState,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(SearchFilterType.entries) { idx, filter ->
+                        val isSelected = filterPagerState.currentPage == idx
+                        val chipBg by animateColorAsState(
+                            targetValue = if (isSelected) appColors.primaryAccent
+                            else if (appColors.isLight) appColors.surface else Color(0xFF1E1E21),
+                            animationSpec = tween(220),
+                            label = "filter_chip_bg"
+                        )
+                        val chipText by animateColorAsState(
+                            targetValue = if (isSelected) {
+                                if (appColors.isLight) Color.White else Color(0xFF0B0B0B)
+                            } else appColors.onBackground,
+                            animationSpec = tween(220),
+                            label = "filter_chip_text"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(chipBg)
+                                .border(
+                                    1.dp,
+                                    if (isSelected) appColors.primaryAccent else appColors.divider,
+                                    CircleShape
+                                )
+                                .clickable {
+                                    viewModel.setSearchFilter(filter)
+                                    pagerScope.launch { filterPagerState.animateScrollToPage(idx) }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                text = filter.label,
+                                color = chipText,
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontFamily = CircularSp
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -340,14 +501,332 @@ fun SearchScreen(
                     .weight(1f)
                     .padding(horizontal = 16.dp)
             ) {
-                when {
-                    isSearching -> {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = SpotifyGreen)
+                val showPagedGlobalResults = mode == SearchScreenMode.GLOBAL &&
+                    hasSubmittedSearch &&
+                    searchQuery.isNotEmpty()
+
+                val navigateTopResult: (YTItem) -> Unit = { item ->
+                    when (item) {
+                        is ArtistItem -> onNavigateToArtist(item.id)
+                        is AlbumItem -> onNavigateToAlbum(item.id)
+                        is PodcastItem -> onNavigateToPodcast(item.id)
+                        is PlaylistItem -> onNavigateToPlaylist(item.id)
+                        is SongItem -> {
+                            val albumId = item.album?.id
+                            val artistId = item.artists.firstOrNull()?.id
+                            when {
+                                !albumId.isNullOrBlank() -> onNavigateToAlbum(albumId)
+                                !artistId.isNullOrBlank() -> onNavigateToArtist(artistId)
+                                else -> selectedSongForBottomSheet = item.toSnitifySong()
+                            }
+                        }
+                        is EpisodeItem -> {
+                            val podcastId = item.podcast?.id
+                            if (!podcastId.isNullOrBlank()) onNavigateToPodcast(podcastId)
+                            else selectedSongForBottomSheet = item.toSnitifySong()
+                        }
+                    }
+                }
+
+                val playTopResult: (YTItem) -> Unit = { item ->
+                    when (item) {
+                        is SongItem -> {
+                            val song = item.toSnitifySong()
+                            if (currentTrack?.id == song.id) viewModel.togglePlay()
+                            else viewModel.playSongFromList(
+                                song,
+                                searchResults.ifEmpty { listOf(song) },
+                                sourceHeader = "PLAYING FROM SEARCH",
+                                sourceTitle = "\"$searchQuery\""
+                            )
+                        }
+                        is EpisodeItem -> {
+                            val ep = item.toSnitifySong()
+                            if (currentTrack?.id == ep.id) viewModel.togglePlay()
+                            else viewModel.playSong(ep, sourceHeader = "PLAYING PODCAST", sourceTitle = ep.album)
+                        }
+                        is AlbumItem -> {
+                            if (currentTrack != null && playbackSourceInfo.title.equals(item.title, ignoreCase = true)) {
+                                viewModel.togglePlay()
+                            } else {
+                                viewModel.playAlbumById(item.id, item.title)
+                            }
+                        }
+                        is PlaylistItem -> {
+                            if (currentTrack != null && playbackSourceInfo.title.equals(item.title, ignoreCase = true)) {
+                                viewModel.togglePlay()
+                            } else {
+                                viewModel.playRemotePlaylistById(item.id, item.title)
+                            }
+                        }
+                        is ArtistItem -> {
+                            if (currentTrack != null && playbackSourceInfo.title.equals(item.title, ignoreCase = true)) {
+                                viewModel.togglePlay()
+                            } else {
+                                viewModel.playArtistById(item.id, item.title)
+                            }
+                        }
+                        is PodcastItem -> {
+                            if (currentTrack != null && playbackSourceInfo.title.equals(item.title, ignoreCase = true)) {
+                                viewModel.togglePlay()
+                            } else {
+                                viewModel.playPodcastById(item.id, item.title)
+                            }
+                        }
+                    }
+                }
+
+                val playYTItem: (YTItem) -> Unit = { item ->
+                    when (item) {
+                        is SongItem -> {
+                            val song = item.toSnitifySong()
+                            if (currentTrack?.id == song.id) viewModel.togglePlay()
+                            else viewModel.playSongFromList(
+                                song,
+                                searchResults.ifEmpty { listOf(song) },
+                                sourceHeader = "PLAYING FROM SEARCH",
+                                sourceTitle = "\"$searchQuery\""
+                            )
+                        }
+                        is EpisodeItem -> {
+                            val ep = item.toSnitifySong()
+                            if (currentTrack?.id == ep.id) viewModel.togglePlay()
+                            else viewModel.playSong(ep, sourceHeader = "PLAYING PODCAST", sourceTitle = ep.album)
+                        }
+                        is ArtistItem -> onNavigateToArtist(item.id)
+                        is AlbumItem -> onNavigateToAlbum(item.id)
+                        is PodcastItem -> onNavigateToPodcast(item.id)
+                        is PlaylistItem -> onNavigateToPlaylist(item.id)
+                    }
+                }
+
+                val uiPhaseKey = when {
+                    showPagedGlobalResults -> "RESULTS"
+                    isSearching -> "LOADING"
+                    searchResults.isNotEmpty() -> "ADD_TO_PLAYLIST_RESULTS"
+                    searchSuggestions.isNotEmpty() -> "SUGGESTIONS"
+                    else -> "EXPLORE"
+                }
+
+                AnimatedContent(
+                    targetState = uiPhaseKey,
+                    transitionSpec = {
+                        fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                    },
+                    label = "search_phase_transition"
+                ) { phase ->
+                when (phase) {
+                    "RESULTS" -> {
+                        HorizontalPager(
+                            state = filterPagerState,
+                            beyondViewportPageCount = 1,
+                            modifier = Modifier.fillMaxSize()
+                        ) { pageIdx ->
+                            val pageFilter = SearchFilterType.entries[pageIdx]
+                            val isPageLoading = loadingFilters.contains(pageFilter)
+                            when (pageFilter) {
+                                SearchFilterType.ALL -> {
+                                    val summaryPage = searchSummary
+                                    if (isPageLoading && summaryPage == null) {
+                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            CircularProgressIndicator(color = appColors.primaryAccent)
+                                        }
+                                    } else if (summaryPage != null) {
+                                        val summaries = summaryPage.summaries
+                                        val explicitTopIdx = summaries.indexOfFirst {
+                                            it.title.contains("top result", ignoreCase = true)
+                                        }
+                                        val topResultCards: List<YTItem>
+                                        val remainingSummaries: List<Pair<String, List<YTItem>>>
+                                        if (explicitTopIdx >= 0) {
+                                            topResultCards = summaries[explicitTopIdx].items
+                                            remainingSummaries = summaries.mapIndexedNotNull { idx, s ->
+                                                if (idx == explicitTopIdx || s.items.isEmpty()) null else s.title to s.items
+                                            }
+                                        } else {
+                                            val firstItem = summaries.firstOrNull()?.items?.firstOrNull()
+                                            topResultCards = if (firstItem != null) listOf(firstItem) else emptyList()
+                                            remainingSummaries = summaries.mapIndexedNotNull { idx, s ->
+                                                val items = if (idx == 0 && firstItem != null) s.items.drop(1) else s.items
+                                                if (items.isEmpty()) null else s.title to items
+                                            }
+                                        }
+
+                                        LazyColumn(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentPadding = PaddingValues(bottom = 140.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            if (topResultCards.isNotEmpty()) {
+                                                item(key = "top_result_header") {
+                                                    Text(
+                                                        text = "Top result",
+                                                        color = appColors.onBackground,
+                                                        fontSize = 17.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontFamily = CircularSp,
+                                                        modifier = Modifier.padding(top = 4.dp)
+                                                    )
+                                                }
+                                                itemsIndexed(topResultCards, key = { idx, item -> "top_card_${idx}_${item.id}" }) { _, topItem ->
+                                                    val topSong = when (topItem) {
+                                                        is SongItem -> topItem.toSnitifySong()
+                                                        is EpisodeItem -> topItem.toSnitifySong()
+                                                        else -> null
+                                                    }
+                                                    val isActive = if (topSong != null) {
+                                                        currentTrack?.id == topSong.id
+                                                    } else {
+                                                        currentTrack != null && playbackSourceInfo.title.equals(topItem.title, ignoreCase = true)
+                                                    }
+                                                    SearchTopResultCard(
+                                                        item = topItem,
+                                                        isCurrentTrack = isActive,
+                                                        isPlaying = isActive && isPlaying,
+                                                        isLoading = isActive && isTrackLoading,
+                                                        appColors = appColors,
+                                                        onClick = { navigateTopResult(topItem) },
+                                                        onPlay = { playTopResult(topItem) },
+                                                        onOptionsClick = topSong?.let { s -> { selectedSongForBottomSheet = s } }
+                                                    )
+                                                }
+                                            }
+
+                                            remainingSummaries.forEachIndexed { summaryIdx, (secTitle, secItems) ->
+                                                item(key = "sec_hdr_${summaryIdx}_${secTitle}") {
+                                                    Text(
+                                                        text = secTitle.ifBlank { "Results" },
+                                                        color = appColors.onBackground,
+                                                        fontSize = 16.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontFamily = CircularSp,
+                                                        modifier = Modifier.padding(top = 8.dp)
+                                                    )
+                                                }
+                                                itemsIndexed(secItems, key = { idx, item -> "sum_${summaryIdx}_${idx}_${item.id}" }) { _, item ->
+                                                    if (item is SongItem || item is EpisodeItem) {
+                                                        val song = if (item is SongItem) item.toSnitifySong() else (item as EpisodeItem).toSnitifySong()
+                                                        val dlProgress = downloadStatusMap[song.id]
+                                                        val isCurrentTrack = currentTrack?.id == song.id
+                                                        SearchResultRow(
+                                                            song = song,
+                                                            isCurrentTrack = isCurrentTrack,
+                                                            isPlaying = isPlaying,
+                                                            dlProgress = dlProgress,
+                                                            appColors = appColors,
+                                                            onPlay = { playYTItem(item) },
+                                                            onCancelDownload = { viewModel.cancelDownload(song.id) },
+                                                            onOptionsClick = { selectedSongForBottomSheet = song }
+                                                        )
+                                                    } else {
+                                                        SearchYTItemRow(
+                                                            item = item,
+                                                            appColors = appColors,
+                                                            onClick = { playYTItem(item) }
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Text("No results found", color = appColors.onSurfaceVariant, fontFamily = CircularSp)
+                                        }
+                                    }
+                                }
+                                SearchFilterType.SONGS -> {
+                                    if (isPageLoading && searchResults.isEmpty()) {
+                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            CircularProgressIndicator(color = appColors.primaryAccent)
+                                        }
+                                    } else if (searchResults.isNotEmpty()) {
+                                        LazyColumn(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentPadding = PaddingValues(bottom = 140.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            items(searchResults, key = { "song_page_${it.id}" }) { song ->
+                                                val dlProgress = downloadStatusMap[song.id]
+                                                val isCurrentTrack = currentTrack?.id == song.id
+                                                SearchResultRow(
+                                                    song = song,
+                                                    isCurrentTrack = isCurrentTrack,
+                                                    isPlaying = isPlaying,
+                                                    dlProgress = dlProgress,
+                                                    appColors = appColors,
+                                                    onPlay = {
+                                                        if (isCurrentTrack) viewModel.togglePlay()
+                                                        else viewModel.playSongFromList(
+                                                            song,
+                                                            searchResults,
+                                                            sourceHeader = "PLAYING FROM SEARCH",
+                                                            sourceTitle = "\"$searchQuery\""
+                                                        )
+                                                    },
+                                                    onCancelDownload = { viewModel.cancelDownload(song.id) },
+                                                    onOptionsClick = { selectedSongForBottomSheet = song }
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Text("No songs found", color = appColors.onSurfaceVariant, fontFamily = CircularSp)
+                                        }
+                                    }
+                                }
+                                else -> {
+                                    val itemsForTab = perFilterResults[pageFilter].orEmpty()
+                                    if (isPageLoading && itemsForTab.isEmpty()) {
+                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            CircularProgressIndicator(color = appColors.primaryAccent)
+                                        }
+                                    } else if (itemsForTab.isNotEmpty()) {
+                                        LazyColumn(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentPadding = PaddingValues(bottom = 140.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            items(itemsForTab, key = { "${pageFilter.name}_${it::class.simpleName}_${it.id}" }) { item ->
+                                                if (item is SongItem || item is EpisodeItem) {
+                                                    val song = if (item is SongItem) item.toSnitifySong() else (item as EpisodeItem).toSnitifySong()
+                                                    val dlProgress = downloadStatusMap[song.id]
+                                                    val isCurrentTrack = currentTrack?.id == song.id
+                                                    SearchResultRow(
+                                                        song = song,
+                                                        isCurrentTrack = isCurrentTrack,
+                                                        isPlaying = isPlaying,
+                                                        dlProgress = dlProgress,
+                                                        appColors = appColors,
+                                                        onPlay = { playYTItem(item) },
+                                                        onCancelDownload = { viewModel.cancelDownload(song.id) },
+                                                        onOptionsClick = { selectedSongForBottomSheet = song }
+                                                    )
+                                                } else {
+                                                    SearchYTItemRow(
+                                                        item = item,
+                                                        appColors = appColors,
+                                                        onClick = { playYTItem(item) }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Text("No ${pageFilter.label.lowercase()} found", color = appColors.onSurfaceVariant, fontFamily = CircularSp)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
-                    searchResults.isNotEmpty() -> {
+                    "LOADING" -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = appColors.primaryAccent)
+                        }
+                    }
+
+                    "ADD_TO_PLAYLIST_RESULTS" -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(bottom = 140.dp),
@@ -386,7 +865,7 @@ fun SearchScreen(
                         }
                     }
 
-                    searchSuggestions.isNotEmpty() -> {
+                    "SUGGESTIONS" -> {
                         LazyColumn(modifier = Modifier.fillMaxSize()) {
                             items(searchSuggestions) { suggestion ->
                                 Row(
@@ -402,23 +881,23 @@ fun SearchScreen(
                                     Icon(
                                         painter = painterResource(id = R.drawable.encore_icon_search_24),
                                         contentDescription = null,
-                                        tint = SpotifyTextSubdued,
+                                        tint = appColors.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(14.dp))
                                     Text(
                                         text = suggestion,
-                                        color = Color.White,
+                                        color = appColors.onBackground,
                                         fontSize = 15.sp,
                                         fontFamily = CircularSp
                                     )
                                 }
-                                HorizontalDivider(color = Color(0xFF282828), thickness = 0.5.dp)
+                                HorizontalDivider(color = appColors.divider, thickness = 0.5.dp)
                             }
                         }
                     }
 
-                    searchQuery.isEmpty() -> {
+                    "EXPLORE" -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(bottom = 140.dp)
@@ -480,6 +959,83 @@ fun SearchScreen(
                                 }
                                 item {
                                     Spacer(modifier = Modifier.height(16.dp))
+                                }
+                            }
+
+                            // Quick Discovery Shortcuts (Mood Radio & Podcasts)
+                            if (mode == SearchScreenMode.GLOBAL) {
+                                item {
+                                    Text(
+                                        text = "Explore your vibe",
+                                        color = appColors.onBackground,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = CircularSp,
+                                        modifier = Modifier.padding(top = 6.dp, bottom = 10.dp)
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 14.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        listOf(Color(0xFF7B1F2A), Color(0xFF145338))
+                                                    )
+                                                )
+                                                .clickable { onOpenMoodRadio() }
+                                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.encore_icon_track_24),
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = "Mood Radio",
+                                                color = Color.White,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = CircularSp
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        listOf(Color(0xFF5C4B39), Color(0xFF2A2118))
+                                                    )
+                                                )
+                                                .clickable { onOpenPodcastsHome() }
+                                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.encore_icon_volume_24),
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = "Podcasts",
+                                                color = Color.White,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = CircularSp
+                                            )
+                                        }
+                                    }
                                 }
                             }
 
@@ -563,6 +1119,7 @@ fun SearchScreen(
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -813,4 +1370,184 @@ fun SpotifyBrowseCard(
         )
     }
 }
+
+@Composable
+private fun SearchTopResultCard(
+    item: YTItem,
+    isCurrentTrack: Boolean,
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    appColors: com.snitrix.snitify.ui.theme.AppThemeColors,
+    onClick: () -> Unit,
+    onPlay: () -> Unit,
+    onOptionsClick: (() -> Unit)? = null
+) {
+    val isArtist = item is ArtistItem
+    val typeLabel = when (item) {
+        is ArtistItem -> "Artist"
+        is AlbumItem -> "Album"
+        is PodcastItem -> "Podcast"
+        is PlaylistItem -> "Playlist"
+        is EpisodeItem -> "Episode"
+        is SongItem -> "Song"
+        else -> ""
+    }
+    val subtitle = when (item) {
+        is SongItem -> item.artists.joinToString(", ") { it.name }
+        is EpisodeItem -> item.author?.name ?: item.podcast?.name.orEmpty()
+        is AlbumItem -> item.artists?.joinToString(", ") { it.name }.orEmpty()
+        is PodcastItem -> item.author?.name.orEmpty()
+        is PlaylistItem -> item.author?.name.orEmpty()
+        else -> ""
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                if (isCurrentTrack) appColors.primaryAccent.copy(alpha = if (appColors.isLight) 0.12f else 0.16f)
+                else if (appColors.isLight) appColors.surface else Color(0xFF1A1A1D)
+            )
+            .border(
+                1.dp,
+                if (isCurrentTrack) appColors.primaryAccent else appColors.divider,
+                RoundedCornerShape(18.dp)
+            )
+            .clickable { onClick() }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SpotifyAsyncImage(
+            model = item.thumbnail?.toHighResThumbnail(540),
+            contentDescription = item.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(68.dp)
+                .clip(if (isArtist) CircleShape else RoundedCornerShape(12.dp))
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.title,
+                color = if (isCurrentTrack) appColors.primaryAccent else appColors.onBackground,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = CircularSp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            val subText = if (isCurrentTrack) {
+                val status = when {
+                    isLoading -> "Loading..."
+                    isPlaying -> "Now Playing"
+                    else -> "Paused"
+                }
+                listOfNotNull(status, subtitle.takeIf { it.isNotBlank() }).joinToString(" · ")
+            } else {
+                listOfNotNull(typeLabel.takeIf { it.isNotBlank() }, subtitle.takeIf { it.isNotBlank() }).joinToString(" · ")
+            }
+            Text(
+                text = subText,
+                color = if (isCurrentTrack) appColors.primaryAccent else appColors.onSurfaceVariant,
+                fontSize = 13.sp,
+                fontFamily = CircularSp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (isCurrentTrack) {
+            RowVisualizer(isPlaying = isPlaying, color = appColors.primaryAccent)
+            Spacer(modifier = Modifier.width(6.dp))
+        }
+        if (onOptionsClick != null) {
+            Icon(
+                painter = painterResource(id = R.drawable.encore_icon_more_android_24),
+                contentDescription = "Options",
+                tint = appColors.onSurfaceVariant,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .clickable { onOptionsClick() }
+                    .padding(7.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+        }
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(appColors.primaryAccent)
+                .clickable { onPlay() },
+            contentAlignment = Alignment.Center
+        ) {
+            PlayPauseLoadingIcon(
+                isPlaying = isCurrentTrack && isPlaying,
+                isLoading = isLoading,
+                tint = if (appColors.isLight) Color.White else Color(0xFF0B0B0B),
+                iconSize = 20.dp,
+                spinnerSize = 32.dp,
+                strokeWidth = 2.dp
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchYTItemRow(
+    item: YTItem,
+    appColors: com.snitrix.snitify.ui.theme.AppThemeColors,
+    onClick: () -> Unit
+) {
+    val isArtist = item is ArtistItem
+    val subtitle = when (item) {
+        is ArtistItem -> "Artist"
+        is AlbumItem -> listOfNotNull("Album", item.year?.toString(), item.artists?.joinToString(", ") { it.name }).joinToString(" · ")
+        is PodcastItem -> listOfNotNull("Podcast", item.author?.name).joinToString(" · ")
+        is PlaylistItem -> listOfNotNull("Playlist", item.author?.name).joinToString(" · ")
+        is SongItem -> item.artists.joinToString(", ") { it.name }
+        else -> ""
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onClick() }
+            .padding(vertical = 6.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SpotifyAsyncImage(
+            model = item.thumbnail?.toHighResThumbnail(540),
+            contentDescription = item.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(52.dp)
+                .clip(if (isArtist) CircleShape else RoundedCornerShape(8.dp))
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.title,
+                color = appColors.onBackground,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = CircularSp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    color = appColors.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    fontFamily = CircularSp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
 
