@@ -401,7 +401,15 @@ fun HomeScreen(
                     val shortcuts = if (quickPicksList.isNotEmpty()) quickPicksList.take(6) else fallbackShortcuts.take(6)
                     if (shortcuts.isNotEmpty()) {
                         item {
+                            val quickPicksListState = rememberLazyListState()
+                            val firstQuickPickId = shortcuts.firstOrNull()?.id
+                            LaunchedEffect(firstQuickPickId) {
+                                if (firstQuickPickId != null) {
+                                    quickPicksListState.animateScrollToItem(0)
+                                }
+                            }
                             LazyRow(
+                                state = quickPicksListState,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(bottom = 22.dp),

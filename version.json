@@ -1,13 +1,14 @@
 {
-  "versionCode": 9,
-  "versionName": "9.0",
-  "apkSize": "4.70 MB",
+  "versionCode": 10,
+  "versionName": "10.0",
+  "apkSize": "4.81 MB",
   "downloadUrl": "https://github.com/snigdhkumar/snitify/releases/latest/download/snitify.apk",
   "forceUpdate": false,
   "releaseNotes": [
-    "Faster onboarding artist image loading",
-    "Removed artists now sync immediately with Home feed",
-    "Fixed lock-screen pause/resume audio & Live Alerts",
-    "Silent background OTA updates with 1-tap in-app install"
+    "Apple-style AGSL Liquid Glass UI on mini-player, dock pill & Now Playing",
+    "Native SystemUI animated jelly splash screen for instant launch",
+    "Redesigned illustrative onboarding with interactive stretchable jelly",
+    "Smooth jelly-physics bottom pill slider & auto-scrolling Pick up where you left",
+    "Voice search overlay & Light/Dark theme refinements"
   ]
 }

@@ -68,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -100,8 +101,17 @@ import com.snitrix.snitify.ui.theme.TextPrimary
 import com.snitrix.snitify.ui.theme.TextSecondary
 import com.snitrix.snitify.ui.viewmodel.MusicViewModel
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.haze
 import dev.chrisbanes.haze.hazeChild
+import com.snitrix.snitify.ui.component.backdrop.backdrops.layerBackdrop
+import com.snitrix.snitify.ui.component.backdrop.backdrops.rememberLayerBackdrop
+import com.snitrix.snitify.ui.component.backdrop.drawBackdrop
+import com.snitrix.snitify.ui.component.backdrop.effects.blur
+import com.snitrix.snitify.ui.component.backdrop.effects.colorControls
+import com.snitrix.snitify.ui.component.backdrop.effects.lens
+import com.snitrix.snitify.ui.component.backdrop.highlight.Highlight
+import com.snitrix.snitify.ui.component.backdrop.shadow.Shadow
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -210,6 +220,7 @@ fun MainScreen(
     }
 
     val hazeState = remember { HazeState() }
+    val glassBackdrop = rememberLayerBackdrop()
     val downloadBannerSong by viewModel.downloadBannerEvent.collectAsState()
     var availableUpdateInfo by remember { mutableStateOf<com.snitrix.snitify.utils.UpdateInfo?>(null) }
 
@@ -312,6 +323,7 @@ fun MainScreen(
                 .fillMaxSize()
                 .background(appColors.background)
                 .haze(state = hazeState)
+                .layerBackdrop(glassBackdrop)
         ) {
             AnimatedContent(
                 targetState = activeTab == "settings",
@@ -649,20 +661,43 @@ fun MainScreen(
                             if (durationMs > 0) (progressMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
                         }
 
+                        val liquidGlassShape = RoundedCornerShape(31.dp)
+
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 14.dp, vertical = 2.dp)
                                 .height(62.dp)
-                                .clip(RoundedCornerShape(31.dp))
-                                .background(
-                                    if (appColors.isLight) appColors.surfaceLowest.copy(alpha = 0.94f)
-                                    else Color(0xFF1E1E21).copy(alpha = 0.88f)
-                                )
-                                .border(
-                                    1.dp,
-                                    if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.13f),
-                                    RoundedCornerShape(31.dp)
+                                .drawBackdrop(
+                                    backdrop = glassBackdrop,
+                                    shape = { liquidGlassShape },
+                                    effects = {
+                                        colorControls(saturation = 1.45f)
+                                        blur(radius = 3.dp.toPx())
+                                        lens(
+                                            refractionHeight = 14.dp.toPx(),
+                                            refractionAmount = 20.dp.toPx(),
+                                            depthEffect = true
+                                        )
+                                    },
+                                    highlight = {
+                                        Highlight(
+                                            width = 0.9.dp,
+                                            alpha = if (appColors.isLight) 0.95f else 0.55f
+                                        )
+                                    },
+                                    shadow = {
+                                        Shadow(
+                                            radius = 14.dp,
+                                            color = if (appColors.isLight) Color(0x1E1E1C14) else Color(0x70000000)
+                                        )
+                                    },
+                                    onDrawSurface = {
+                                        drawRect(
+                                            if (appColors.isLight) Color.White.copy(alpha = 0.22f)
+                                            else Color.White.copy(alpha = 0.14f)
+                                        )
+                                    }
                                 )
                         ) {
                             Row(
@@ -853,24 +888,49 @@ fun MainScreen(
                         horizontalArrangement = Arrangement.spacedBy(11.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Main Frosted Liquid Glass Tab Bar Pill (live finger-tracking indicator + real-time screen slide)
-                        val liveDockProgress = if (isPillDragging) {
-                            pillDragProgress.coerceIn(0f, 2f)
-                        } else {
-                            (dockPagerState.currentPage + dockPagerState.currentPageOffsetFraction).coerceIn(0f, 2f)
-                        }
-                        val highlightedIdx = kotlin.math.round(liveDockProgress).toInt().coerceIn(0, 2)
-                        val isHomeActive = (activeTab == "home" || isPillDragging) && !showSearchScreen && highlightedIdx == 0
-                        val isSearchActive = showSearchScreen || ((activeTab == "search" || isPillDragging) && highlightedIdx == 1)
-                        val isLibraryActive = (activeTab == "library" || isPillDragging) && !showSearchScreen && highlightedIdx == 2
-                        val activeDockIdx = when {
-                            isPillDragging -> highlightedIdx
+                        // Main Frosted Liquid Glass Tab Bar Pill (GPU-smooth Animatable + Jelly squash-and-stretch)
+                        val sliderAnim = remember { androidx.compose.animation.core.Animatable(
+                            when {
+                                showSearchScreen -> 1f
+                                activeTab == "search" -> 1f
+                                activeTab == "library" -> 2f
+                                else -> 0f
+                            }
+                        ) }
+                        var dragStretch by remember { mutableFloatStateOf(0f) }
+                        val jellyScaleX by animateFloatAsState(
+                            targetValue = if (isPillDragging) 1.07f + dragStretch else 1f,
+                            animationSpec = spring(dampingRatio = 0.44f, stiffness = 360f),
+                            label = "slider_jelly_sx"
+                        )
+                        val jellyScaleY by animateFloatAsState(
+                            targetValue = if (isPillDragging) (1.06f - dragStretch * 0.42f).coerceAtLeast(0.88f) else 1f,
+                            animationSpec = spring(dampingRatio = 0.44f, stiffness = 360f),
+                            label = "slider_jelly_sy"
+                        )
+
+                        val targetDockIdx = when {
                             showSearchScreen -> 1
                             activeTab == "home" -> 0
                             activeTab == "search" -> 1
                             activeTab == "library" -> 2
                             else -> -1
                         }
+                        LaunchedEffect(targetDockIdx, isPillDragging) {
+                            if (!isPillDragging && targetDockIdx >= 0) {
+                                sliderAnim.animateTo(
+                                    targetValue = targetDockIdx.toFloat(),
+                                    animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f)
+                                )
+                            }
+                        }
+
+                        val liveDockProgress = sliderAnim.value.coerceIn(0f, 2f)
+                        val highlightedIdx = kotlin.math.round(liveDockProgress).toInt().coerceIn(0, 2)
+                        val isHomeActive = (activeTab == "home" || isPillDragging) && !showSearchScreen && highlightedIdx == 0
+                        val isSearchActive = showSearchScreen || ((activeTab == "search" || isPillDragging) && highlightedIdx == 1)
+                        val isLibraryActive = (activeTab == "library" || isPillDragging) && !showSearchScreen && highlightedIdx == 2
+                        val activeDockIdx = if (isPillDragging) highlightedIdx else targetDockIdx
                         val switchDockTab: (Int) -> Unit = { idx ->
                             val targetTab = when (idx) {
                                 1 -> "search"
@@ -898,19 +958,42 @@ fun MainScreen(
                             }
                         }
 
+                        val dockPillShape = RoundedCornerShape(31.dp)
+
                         BoxWithConstraints(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(62.dp)
-                                .clip(RoundedCornerShape(31.dp))
-                                .background(
-                                    if (appColors.isLight) appColors.surfaceLowest.copy(alpha = 0.94f)
-                                    else Color(0xFF1E1E21).copy(alpha = 0.88f)
-                                )
-                                .border(
-                                    1.dp,
-                                    if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.13f),
-                                    RoundedCornerShape(31.dp)
+                                .drawBackdrop(
+                                    backdrop = glassBackdrop,
+                                    shape = { dockPillShape },
+                                    effects = {
+                                        colorControls(saturation = if (appColors.isLight) 1.35f else 1.45f)
+                                        blur(radius = 8.dp.toPx())
+                                        lens(
+                                            refractionHeight = 16.dp.toPx(),
+                                            refractionAmount = 22.dp.toPx(),
+                                            depthEffect = true
+                                        )
+                                    },
+                                    highlight = {
+                                        Highlight(
+                                            width = 0.85.dp,
+                                            alpha = if (appColors.isLight) 0.90f else 0.42f
+                                        )
+                                    },
+                                    shadow = {
+                                        Shadow(
+                                            radius = 14.dp,
+                                            color = if (appColors.isLight) Color(0x1E1E1C14) else Color(0x70000000)
+                                        )
+                                    },
+                                    onDrawSurface = {
+                                        drawRect(
+                                            if (appColors.isLight) Color.White.copy(alpha = 0.48f)
+                                            else Color(0xFF141518).copy(alpha = 0.45f)
+                                        )
+                                    }
                                 )
                                 .padding(5.dp)
                         ) {
@@ -923,23 +1006,43 @@ fun MainScreen(
                             var lastDragDelta by remember { mutableFloatStateOf(0f) }
                             var lastHapticSlot by remember { mutableStateOf(0) }
 
-                            // Sliding Liquid Pill Indicator (follows liveDockProgress in real time)
+                            // Sliding Apple Liquid Glass Jelly Lens Indicator (GPU-composited + refractive)
                             if (activeDockIdx >= 0) {
+                                val sliderLensShape = RoundedCornerShape(26.dp)
                                 Box(
                                     modifier = Modifier
-                                        .offset(x = slotWidth * liveDockProgress)
+                                        .graphicsLayer {
+                                            translationX = slotWidthPx * sliderAnim.value.coerceIn(0f, 2f)
+                                            scaleX = jellyScaleX
+                                            scaleY = jellyScaleY
+                                        }
                                         .width(slotWidth)
                                         .fillMaxHeight()
-                                        .clip(RoundedCornerShape(26.dp))
-                                        .background(
-                                            if (appColors.isLight) appColors.primaryAccent.copy(alpha = 0.14f)
-                                            else Color.White.copy(alpha = 0.14f)
-                                        )
-                                        .border(
-                                            1.dp,
-                                            if (appColors.isLight) appColors.primaryAccent.copy(alpha = 0.22f)
-                                            else Color.White.copy(alpha = 0.08f),
-                                            RoundedCornerShape(26.dp)
+                                        .drawBackdrop(
+                                            backdrop = glassBackdrop,
+                                            shape = { sliderLensShape },
+                                            effects = {
+                                                colorControls(saturation = 1.45f)
+                                                blur(radius = 3.dp.toPx())
+                                                lens(
+                                                    refractionHeight = 14.dp.toPx(),
+                                                    refractionAmount = 20.dp.toPx(),
+                                                    depthEffect = true
+                                                )
+                                            },
+                                            highlight = {
+                                                Highlight(
+                                                    width = 0.9.dp,
+                                                    alpha = if (appColors.isLight) 0.95f else 0.55f
+                                                )
+                                            },
+                                            shadow = null,
+                                            onDrawSurface = {
+                                                drawRect(
+                                                    if (appColors.isLight) appColors.primaryAccent.copy(alpha = 0.14f)
+                                                    else Color.White.copy(alpha = 0.14f)
+                                                )
+                                            }
                                         )
                                 )
                             }
@@ -958,26 +1061,28 @@ fun MainScreen(
                                                 showNotificationsScreen = false
                                                 showSearchScreen = false
                                                 isPillDragging = true
-                                                pillDragProgress = startIdx.toFloat()
+                                                dragStretch = 0f
                                                 lastDragDelta = 0f
                                                 lastHapticSlot = startIdx
+                                                coroutineScope.launch {
+                                                    sliderAnim.stop()
+                                                    sliderAnim.snapTo(startIdx.toFloat())
+                                                }
                                             },
                                             onHorizontalDrag = { change, dragAmount ->
                                                 change.consume()
                                                 lastDragDelta = dragAmount
                                                 val minProgress = (dragStartIdx - 1).coerceAtLeast(0).toFloat()
                                                 val maxProgress = (dragStartIdx + 1).coerceAtMost(2).toFloat()
-                                                val nextProgress = (pillDragProgress + dragAmount / slotWidthPx).coerceIn(minProgress, maxProgress)
-                                                pillDragProgress = nextProgress
+                                                val nextProgress = (sliderAnim.value + dragAmount / slotWidthPx).coerceIn(minProgress, maxProgress)
+                                                dragStretch = (kotlin.math.abs(dragAmount) / 28f).coerceIn(0f, 0.14f)
+                                                coroutineScope.launch {
+                                                    sliderAnim.snapTo(nextProgress)
+                                                }
                                                 val crossedSlot = kotlin.math.round(nextProgress).toInt().coerceIn(0, 2)
                                                 if (crossedSlot != lastHapticSlot) {
                                                     lastHapticSlot = crossedSlot
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                }
-                                                val targetPage = kotlin.math.round(nextProgress).toInt().coerceIn(0, 2)
-                                                val offsetFraction = (nextProgress - targetPage).coerceIn(-0.499f, 0.499f)
-                                                coroutineScope.launch {
-                                                    dockPagerState.scrollToPage(targetPage, offsetFraction)
                                                 }
                                             },
                                             onDragEnd = {
@@ -989,16 +1094,30 @@ fun MainScreen(
                                                     else -> 0f
                                                 }
                                                 val finalIdx = kotlin.math.round(
-                                                    (pillDragProgress + velocityBias).coerceIn(minIdx.toFloat(), maxIdx.toFloat())
+                                                    (sliderAnim.value + velocityBias).coerceIn(minIdx.toFloat(), maxIdx.toFloat())
                                                 ).toInt().coerceIn(minIdx, maxIdx)
                                                 isPillDragging = false
+                                                dragStretch = 0f
+                                                coroutineScope.launch {
+                                                    sliderAnim.animateTo(
+                                                        targetValue = finalIdx.toFloat(),
+                                                        animationSpec = spring(dampingRatio = 0.54f, stiffness = 340f)
+                                                    )
+                                                }
                                                 switchDockTab(finalIdx)
                                             },
                                             onDragCancel = {
                                                 val minIdx = (dragStartIdx - 1).coerceAtLeast(0)
                                                 val maxIdx = (dragStartIdx + 1).coerceAtMost(2)
-                                                val finalIdx = kotlin.math.round(pillDragProgress).toInt().coerceIn(minIdx, maxIdx)
+                                                val finalIdx = kotlin.math.round(sliderAnim.value).toInt().coerceIn(minIdx, maxIdx)
                                                 isPillDragging = false
+                                                dragStretch = 0f
+                                                coroutineScope.launch {
+                                                    sliderAnim.animateTo(
+                                                        targetValue = finalIdx.toFloat(),
+                                                        animationSpec = spring(dampingRatio = 0.54f, stiffness = 340f)
+                                                    )
+                                                }
                                                 switchDockTab(finalIdx)
                                             }
                                         )
@@ -1096,28 +1215,41 @@ fun MainScreen(
                             }
                         }
 
-                        // Floating Pearl-White Liquid Glass '+' Action Button
+                        // Floating Liquid Glass '+' Action Button
                         Box(
                             modifier = Modifier
                                 .size(62.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (appColors.isLight) {
-                                        Brush.verticalGradient(listOf(appColors.primaryAccentBright, appColors.primaryAccent))
-                                    } else {
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                Color(0xFFFFFFFF),
-                                                Color(0xFFF2F2F5),
-                                                Color(0xFFE1E2E6)
-                                            )
+                                .drawBackdrop(
+                                    backdrop = glassBackdrop,
+                                    shape = { CircleShape },
+                                    backdropScale = 0.75f,
+                                    effects = {
+                                        colorControls(saturation = 1.45f)
+                                        blur(radius = 3.dp.toPx())
+                                        lens(
+                                            refractionHeight = 14.dp.toPx(),
+                                            refractionAmount = 20.dp.toPx(),
+                                            depthEffect = true
+                                        )
+                                    },
+                                    highlight = {
+                                        Highlight(
+                                            width = 0.9.dp,
+                                            alpha = if (appColors.isLight) 0.95f else 0.55f
+                                        )
+                                    },
+                                    shadow = {
+                                        Shadow(
+                                            radius = 14.dp,
+                                            color = if (appColors.isLight) Color(0x1E1E1C14) else Color(0x70000000)
+                                        )
+                                    },
+                                    onDrawSurface = {
+                                        drawRect(
+                                            if (appColors.isLight) appColors.primaryAccent.copy(alpha = 0.76f)
+                                            else Color.White.copy(alpha = 0.16f)
                                         )
                                     }
-                                )
-                                .border(
-                                    1.dp,
-                                    if (appColors.isLight) appColors.primaryAccent else Color.White.copy(alpha = 0.85f),
-                                    CircleShape
                                 )
                                 .clickable { showQuickCreateSheet = true },
                             contentAlignment = Alignment.Center
@@ -1125,7 +1257,7 @@ fun MainScreen(
                             Icon(
                                 painter = painterResource(id = R.drawable.encore_icon_plus_24),
                                 contentDescription = "Create",
-                                tint = if (appColors.isLight) Color.White else Color(0xFF141416),
+                                tint = Color.White,
                                 modifier = Modifier.size(24.dp)
                             )
                         }

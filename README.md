@@ -6,7 +6,7 @@
 
   **Ad-Free Online Music Streaming & Local Audio Player for Android**
 
-  [![Version](https://img.shields.io/badge/Version-v9.0_(Build_9)-1DB954?style=flat-square&logo=android&logoColor=white)](https://github.com/snigdhkumar/snitify/releases/latest)
+  [![Version](https://img.shields.io/badge/Version-v10.0_(Build_10)-1DB954?style=flat-square&logo=android&logoColor=white)](https://github.com/snigdhkumar/snitify/releases/latest)
   [![Platform](https://img.shields.io/badge/Platform-Android_8.0+-111111?style=flat-square&logo=android&logoColor=1DB954)](https://developer.android.com/)
   [![Language](https://img.shields.io/badge/Language-Kotlin_2.2-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
   [![License](https://img.shields.io/badge/License-Open_Source-1DB954?style=flat-square)](LICENSE)
@@ -20,7 +20,7 @@
   <p align="center">
     <a href="https://snitify.snitrix.in">🌐 <strong>Official Website</strong></a>
     &nbsp;•&nbsp;
-    <a href="https://github.com/snigdhkumar/snitify/releases/latest/download/snitify.apk">📥 <strong>Download Latest APK (v9.0)</strong></a>
+    <a href="https://github.com/snigdhkumar/snitify/releases/latest/download/snitify.apk">📥 <strong>Download Latest APK (v10.0)</strong></a>
     &nbsp;•&nbsp;
     <a href="https://developer.snitrix.in">👨‍💻 <strong>Developer Portal</strong></a>
   </p>
@@ -36,7 +36,7 @@
 - **📁 Local Music Support**: Built-in player support for offline audio formats (`MP3`, `M4A`, `FLAC`, `WAV`, `OGG`, `AAC`).
 - **🎤 Synchronized Lyrics**: Real-time LRC subtitle renderer with auto-scrolling and smooth canvas animations.
 - **📦 Universal Playlist Import & Export**: Effortlessly import playlists from Spotify, YouTube Music, or CSV, and export full SQLite backups.
-- **🎨 Spotify-Themed UI**: Sleek dark interface, continuous rounded corners, fluid mini-player capsule with gesture controls, and dynamic palette extraction.
+- **🎨 Liquid Glass & Adaptive UI**: Real AGSL `RenderEffect` refraction on the mini-player capsule, bottom dock pill, and Now Playing controls, with full Light & Dark mode support.
 - **🔄 Silent OTA Updates**: Checks `version.json` on GitHub, silently downloads updates in the background, and installs in 1 tap.
 - **🔒 100% Privacy-First**: No ads, no telemetry, no tracking scripts, and no login required.
 

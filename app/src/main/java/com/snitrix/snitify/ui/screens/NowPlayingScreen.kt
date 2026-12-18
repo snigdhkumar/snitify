@@ -95,6 +95,13 @@ import com.snitrix.snitify.ui.viewmodel.TrackTransitionType
 import com.snitrix.snitify.utils.rememberDominantColor
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
+import com.snitrix.snitify.ui.component.backdrop.backdrops.layerBackdrop
+import com.snitrix.snitify.ui.component.backdrop.backdrops.rememberLayerBackdrop
+import com.snitrix.snitify.ui.component.backdrop.drawBackdrop
+import com.snitrix.snitify.ui.component.backdrop.effects.blur
+import com.snitrix.snitify.ui.component.backdrop.effects.colorControls
+import com.snitrix.snitify.ui.component.backdrop.effects.lens
+import com.snitrix.snitify.ui.component.backdrop.highlight.Highlight
 
 private val SpotifyGreen = Color(0xFF1DB954)
 private val TextSubtle = Color(0xFFB3B3B3)
@@ -225,18 +232,27 @@ fun NowPlayingScreen(
 
     val isLiked = likedTrackIds.contains(track.id)
 
+    val npBackdrop = rememberLayerBackdrop()
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(baseBgColor)
-            .background(backgroundBrush)
-            .background(vignetteBrush)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = { /* Consume clicks to prevent background pass-through */ }
             )
     ) {
+        // Captured dynamic artwork backdrop layer for NowPlaying liquid glass controls
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(baseBgColor)
+                .background(backgroundBrush)
+                .background(vignetteBrush)
+                .layerBackdrop(npBackdrop)
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -247,8 +263,7 @@ fun NowPlayingScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // ─── 1. TOP BAR (Liquid Glass Capsule Controls) ───────────────────────────────
-            val glassBtnBg = if (appColors.isLight) appColors.surface else Color.White.copy(alpha = 0.10f)
-            val glassBtnBorder = if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.08f)
+            val glassBtnSurface = if (appColors.isLight) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.14f)
 
             Row(
                 modifier = Modifier
@@ -261,9 +276,28 @@ fun NowPlayingScreen(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(CircleShape)
-                        .background(glassBtnBg)
-                        .border(1.dp, glassBtnBorder, CircleShape)
+                        .drawBackdrop(
+                            backdrop = npBackdrop,
+                            shape = { CircleShape },
+                            backdropScale = 0.75f,
+                            effects = {
+                                colorControls(saturation = 1.45f)
+                                blur(radius = 3.dp.toPx())
+                                lens(
+                                    refractionHeight = 10.dp.toPx(),
+                                    refractionAmount = 14.dp.toPx(),
+                                    depthEffect = true
+                                )
+                            },
+                            highlight = {
+                                Highlight(
+                                    width = 0.85.dp,
+                                    alpha = if (appColors.isLight) 0.92f else 0.50f
+                                )
+                            },
+                            shadow = null,
+                            onDrawSurface = { drawRect(glassBtnSurface) }
+                        )
                         .clickable(
                             onClick = onDismiss,
                             interactionSource = remember { MutableInteractionSource() },
@@ -310,9 +344,28 @@ fun NowPlayingScreen(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(CircleShape)
-                        .background(glassBtnBg)
-                        .border(1.dp, glassBtnBorder, CircleShape)
+                        .drawBackdrop(
+                            backdrop = npBackdrop,
+                            shape = { CircleShape },
+                            backdropScale = 0.75f,
+                            effects = {
+                                colorControls(saturation = 1.45f)
+                                blur(radius = 3.dp.toPx())
+                                lens(
+                                    refractionHeight = 10.dp.toPx(),
+                                    refractionAmount = 14.dp.toPx(),
+                                    depthEffect = true
+                                )
+                            },
+                            highlight = {
+                                Highlight(
+                                    width = 0.85.dp,
+                                    alpha = if (appColors.isLight) 0.92f else 0.50f
+                                )
+                            },
+                            shadow = null,
+                            onDrawSurface = { drawRect(glassBtnSurface) }
+                        )
                         .clickable(
                             onClick = { showMenuDialog = true },
                             interactionSource = remember { MutableInteractionSource() },
