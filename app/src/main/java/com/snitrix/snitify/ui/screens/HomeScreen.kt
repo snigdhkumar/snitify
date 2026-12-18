@@ -210,20 +210,20 @@ fun HomeScreen(
             .fillMaxSize()
             .background(appColors.background)
     ) {
-        // Warm Atmospheric Top Ambient Lighting Glow
+        // Consistent Top Ambient Lighting Glow
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(340.dp)
+                .height(320.dp)
                 .background(
                     Brush.verticalGradient(
                         colors = if (appColors.isLight) {
                             listOf(appColors.surface, appColors.background)
                         } else {
                             listOf(
-                                Color(0xFF5E5648).copy(alpha = 0.72f),
-                                Color(0xFF2D2923).copy(alpha = 0.55f),
-                                Color(0xFF181715).copy(alpha = 0.35f),
+                                Color(0xFF5E5648).copy(alpha = 0.68f),
+                                Color(0xFF2D2923).copy(alpha = 0.50f),
+                                Color(0xFF181715).copy(alpha = 0.30f),
                                 appColors.background
                             )
                         }

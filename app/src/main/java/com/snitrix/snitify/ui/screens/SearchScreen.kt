@@ -220,9 +220,16 @@ fun SearchScreen(
     val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
 
     val topGradient = Brush.verticalGradient(
-        colors = listOf(appColors.gradientTop, appColors.gradientMid, Color.Transparent),
-        startY = 0f,
-        endY = 300f
+        colors = if (appColors.isLight) {
+            listOf(appColors.surface, appColors.background)
+        } else {
+            listOf(
+                Color(0xFF5E5648).copy(alpha = 0.68f),
+                Color(0xFF2D2923).copy(alpha = 0.50f),
+                Color(0xFF181715).copy(alpha = 0.30f),
+                appColors.background
+            )
+        }
     )
 
     val onSearchTrigger = remember {
@@ -243,11 +250,11 @@ fun SearchScreen(
             .fillMaxSize()
             .background(appColors.background)
     ) {
-        // Gradient overlay
+        // Gradient overlay matching Home & Library
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.5f)
+                .height(320.dp)
                 .background(topGradient)
         )
 

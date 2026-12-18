@@ -41,6 +41,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -134,6 +136,31 @@ fun MainScreen(
     var activeListTracks by remember { mutableStateOf<List<Song>>(emptyList()) }
 
     val coroutineScope = rememberCoroutineScope()
+    val dockPagerState = rememberPagerState(
+        initialPage = when (activeTab) {
+            "search" -> 1
+            "library" -> 2
+            else -> 0
+        },
+        pageCount = { 3 }
+    )
+    var isPillDragging by remember { mutableStateOf(false) }
+    var pillDragProgress by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(activeTab) {
+        val targetPage = when (activeTab) {
+            "search" -> 1
+            "library" -> 2
+            "home" -> 0
+            else -> return@LaunchedEffect
+        }
+        if (!isPillDragging && (dockPagerState.currentPage != targetPage || dockPagerState.currentPageOffsetFraction != 0f)) {
+            dockPagerState.animateScrollToPage(
+                page = targetPage,
+                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+            )
+        }
+    }
     var showArtistSelectionScreen by remember { mutableStateOf(false) }
     var showLanguageSelectionScreen by remember { mutableStateOf(false) }
     var showNotificationsScreen by remember { mutableStateOf(false) }
@@ -287,121 +314,23 @@ fun MainScreen(
                 .haze(state = hazeState)
         ) {
             AnimatedContent(
-                targetState = Pair(activeTab, activeListTitle),
+                targetState = activeTab == "settings",
                 transitionSpec = {
-                    val tabOrder = mapOf("home" to 0, "search" to 1, "library" to 2, "settings" to 3)
-                    val initialIdx = tabOrder[initialState.first] ?: 0
-                    val targetIdx = tabOrder[targetState.first] ?: 0
-                    if (initialState.first != targetState.first && initialIdx != targetIdx) {
-                        val dir = if (targetIdx > initialIdx) 1 else -1
-                        (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { dir * it / 5 })
-                            .togetherWith(fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -dir * it / 5 })
+                    if (targetState) {
+                        (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { it / 5 })
+                            .togetherWith(fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -it / 5 })
                     } else {
-                        (fadeIn(animationSpec = tween(180)) + slideInVertically { height -> height / 20 }).togetherWith(
-                            fadeOut(animationSpec = tween(140)) + slideOutVertically { height -> -height / 20 }
-                        )
+                        (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { -it / 5 })
+                            .togetherWith(fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 5 })
                     }
                 },
                 modifier = Modifier
                     .fillMaxSize()
                     .background(appColors.background),
-                label = "ScreenTransition"
-            ) { (tab, listTitle) ->
-                when (tab) {
-                    "home" -> {
-                        if (listTitle != null) {
-                            TrackListScreen(
-                                title = listTitle,
-                                tracks = activeListTracks,
-                                currentTrack = currentTrack,
-                                onTrackSelect = { song, trackList -> viewModel.playSongFromList(song, trackList) },
-                                onBack = { activeListTitle = null },
-                                viewModel = viewModel,
-                                onNavigateToDownloads = {
-                                    activeListTitle = null
-                                    viewModel.selectTab("library")
-                                    viewModel.selectLibraryCategory("downloads")
-                                }
-                            )
-                        } else {
-                            HomeScreen(
-                                viewModel = viewModel,
-                                onNavigateToTrackList = { title, tracks ->
-                                    activeListTitle = title
-                                    activeListTracks = tracks
-                                },
-                                onOpenSearch = {
-                                    activeSearchPlaylistId = null
-                                    searchScreenMode = SearchScreenMode.GLOBAL
-                                    showSearchScreen = true
-                                },
-                                onOpenSettings = {
-                                    settingsInitialSubScreen = SettingsSubScreen.MAIN
-                                    viewModel.selectTab("settings")
-                                },
-                                onOpenProfile = {
-                                    settingsInitialSubScreen = SettingsSubScreen.PROFILE
-                                    viewModel.selectTab("settings")
-                                },
-                                onOpenArtistSelection = {
-                                    showArtistSelectionScreen = true
-                                },
-                                onOpenLanguageSelection = {
-                                    showLanguageSelectionScreen = true
-                                },
-                                onOpenNotifications = {
-                                    showNotificationsScreen = true
-                                },
-                                onNavigateToArtist = { idOrName ->
-                                    pushDetail(DetailRoute.Artist(idOrName))
-                                },
-                                onNavigateToLanguage = { lang, bannerUrl ->
-                                    pushDetail(DetailRoute.Language(lang, bannerUrl))
-                                },
-                                onOpenPodcasts = {
-                                    pushDetail(DetailRoute.Podcast(null))
-                                }
-                            )
-                        }
-                    }
-                    "search" -> SearchScreen(
-                        viewModel = viewModel,
-                        mode = SearchScreenMode.GLOBAL,
-                        playlistId = null,
-                        isPlayerOpen = showNowPlaying,
-                        onOpenProfile = {
-                            settingsInitialSubScreen = SettingsSubScreen.PROFILE
-                            viewModel.selectTab("settings")
-                        },
-                        onNavigateToArtist = { id -> pushDetail(DetailRoute.Artist(id)) },
-                        onNavigateToAlbum = { id -> pushDetail(DetailRoute.Album(id)) },
-                        onNavigateToPlaylist = { id -> pushDetail(DetailRoute.RemotePlaylist(id)) },
-                        onNavigateToPodcast = { id -> pushDetail(DetailRoute.Podcast(id)) },
-                        onOpenMoodRadio = {
-                            queueRadioInitialTab = QueueRadioTab.MOOD_RADIO
-                            showQueueRadioScreen = true
-                        },
-                        onOpenPodcastsHome = {
-                            pushDetail(DetailRoute.Podcast(null))
-                        },
-                        onDismiss = {
-                            viewModel.selectTab("home")
-                        }
-                    )
-                    "library" -> LibraryScreen(
-                        viewModel = viewModel,
-                        isSearchActive = showSearchScreen || showNowPlaying,
-                        onOpenProfile = {
-                            settingsInitialSubScreen = SettingsSubScreen.PROFILE
-                            viewModel.selectTab("settings")
-                        },
-                        onOpenSearch = { playlistId ->
-                            activeSearchPlaylistId = playlistId
-                            searchScreenMode = SearchScreenMode.ADD_TO_PLAYLIST
-                            showSearchScreen = true
-                        }
-                    )
-                    "settings" -> SettingsScreen(
+                label = "SettingsTransition"
+            ) { isSettings ->
+                if (isSettings) {
+                    SettingsScreen(
                         initialSubScreen = settingsInitialSubScreen,
                         onBackToHome = { viewModel.selectTab("home") },
                         onNavigateToArtist = { idOrName ->
@@ -411,6 +340,121 @@ fun MainScreen(
                         viewModel = viewModel,
                         isPlayerOpen = showNowPlaying
                     )
+                } else {
+                    HorizontalPager(
+                        state = dockPagerState,
+                        userScrollEnabled = false,
+                        beyondViewportPageCount = 1,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(appColors.background)
+                    ) { page ->
+                        when (page) {
+                            0 -> {
+                                AnimatedContent(
+                                    targetState = activeListTitle,
+                                    transitionSpec = {
+                                        (fadeIn(animationSpec = tween(180)) + slideInVertically { height -> height / 20 }).togetherWith(
+                                            fadeOut(animationSpec = tween(140)) + slideOutVertically { height -> -height / 20 }
+                                        )
+                                    },
+                                    label = "HomeListTransition"
+                                ) { listTitle ->
+                                    if (listTitle != null) {
+                                        TrackListScreen(
+                                            title = listTitle,
+                                            tracks = activeListTracks,
+                                            currentTrack = currentTrack,
+                                            onTrackSelect = { song, trackList -> viewModel.playSongFromList(song, trackList) },
+                                            onBack = { activeListTitle = null },
+                                            viewModel = viewModel,
+                                            onNavigateToDownloads = {
+                                                activeListTitle = null
+                                                viewModel.selectTab("library")
+                                                viewModel.selectLibraryCategory("downloads")
+                                            }
+                                        )
+                                    } else {
+                                        HomeScreen(
+                                            viewModel = viewModel,
+                                            onNavigateToTrackList = { title, tracks ->
+                                                activeListTitle = title
+                                                activeListTracks = tracks
+                                            },
+                                            onOpenSearch = {
+                                                activeSearchPlaylistId = null
+                                                searchScreenMode = SearchScreenMode.GLOBAL
+                                                showSearchScreen = true
+                                            },
+                                            onOpenSettings = {
+                                                settingsInitialSubScreen = SettingsSubScreen.MAIN
+                                                viewModel.selectTab("settings")
+                                            },
+                                            onOpenProfile = {
+                                                settingsInitialSubScreen = SettingsSubScreen.PROFILE
+                                                viewModel.selectTab("settings")
+                                            },
+                                            onOpenArtistSelection = {
+                                                showArtistSelectionScreen = true
+                                            },
+                                            onOpenLanguageSelection = {
+                                                showLanguageSelectionScreen = true
+                                            },
+                                            onOpenNotifications = {
+                                                showNotificationsScreen = true
+                                            },
+                                            onNavigateToArtist = { idOrName ->
+                                                pushDetail(DetailRoute.Artist(idOrName))
+                                            },
+                                            onNavigateToLanguage = { lang, bannerUrl ->
+                                                pushDetail(DetailRoute.Language(lang, bannerUrl))
+                                            },
+                                            onOpenPodcasts = {
+                                                pushDetail(DetailRoute.Podcast(null))
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                            1 -> SearchScreen(
+                                viewModel = viewModel,
+                                mode = SearchScreenMode.GLOBAL,
+                                playlistId = null,
+                                isPlayerOpen = showNowPlaying,
+                                onOpenProfile = {
+                                    settingsInitialSubScreen = SettingsSubScreen.PROFILE
+                                    viewModel.selectTab("settings")
+                                },
+                                onNavigateToArtist = { id -> pushDetail(DetailRoute.Artist(id)) },
+                                onNavigateToAlbum = { id -> pushDetail(DetailRoute.Album(id)) },
+                                onNavigateToPlaylist = { id -> pushDetail(DetailRoute.RemotePlaylist(id)) },
+                                onNavigateToPodcast = { id -> pushDetail(DetailRoute.Podcast(id)) },
+                                onOpenMoodRadio = {
+                                    queueRadioInitialTab = QueueRadioTab.MOOD_RADIO
+                                    showQueueRadioScreen = true
+                                },
+                                onOpenPodcastsHome = {
+                                    pushDetail(DetailRoute.Podcast(null))
+                                },
+                                onDismiss = {
+                                    viewModel.selectTab("home")
+                                }
+                            )
+                            else -> LibraryScreen(
+                                viewModel = viewModel,
+                                isSearchActive = showSearchScreen || showNowPlaying,
+                                onOpenProfile = {
+                                    settingsInitialSubScreen = SettingsSubScreen.PROFILE
+                                    viewModel.selectTab("settings")
+                                },
+                                onOpenSearch = { playlistId ->
+                                    activeSearchPlaylistId = playlistId
+                                    searchScreenMode = SearchScreenMode.ADD_TO_PLAYLIST
+                                    showSearchScreen = true
+                                }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -809,21 +853,24 @@ fun MainScreen(
                         horizontalArrangement = Arrangement.spacedBy(11.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Main Frosted Liquid Glass Tab Bar Pill (with live sliding indicator + drag-to-switch)
-                        val isHomeActive = activeTab == "home" && !showSearchScreen
-                        val isSearchActive = activeTab == "search" || showSearchScreen
-                        val isLibraryActive = activeTab == "library" && !showSearchScreen
+                        // Main Frosted Liquid Glass Tab Bar Pill (live finger-tracking indicator + real-time screen slide)
+                        val liveDockProgress = if (isPillDragging) {
+                            pillDragProgress.coerceIn(0f, 2f)
+                        } else {
+                            (dockPagerState.currentPage + dockPagerState.currentPageOffsetFraction).coerceIn(0f, 2f)
+                        }
+                        val highlightedIdx = kotlin.math.round(liveDockProgress).toInt().coerceIn(0, 2)
+                        val isHomeActive = (activeTab == "home" || isPillDragging) && !showSearchScreen && highlightedIdx == 0
+                        val isSearchActive = showSearchScreen || ((activeTab == "search" || isPillDragging) && highlightedIdx == 1)
+                        val isLibraryActive = (activeTab == "library" || isPillDragging) && !showSearchScreen && highlightedIdx == 2
                         val activeDockIdx = when {
-                            isSearchActive -> 1
-                            isLibraryActive -> 2
-                            isHomeActive -> 0
+                            isPillDragging -> highlightedIdx
+                            showSearchScreen -> 1
+                            activeTab == "home" -> 0
+                            activeTab == "search" -> 1
+                            activeTab == "library" -> 2
                             else -> -1
                         }
-                        val animatedDockIdx by animateFloatAsState(
-                            targetValue = activeDockIdx.coerceAtLeast(0).toFloat(),
-                            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-                            label = "dock_pill_slide"
-                        )
                         val switchDockTab: (Int) -> Unit = { idx ->
                             val targetTab = when (idx) {
                                 1 -> "search"
@@ -842,6 +889,12 @@ fun MainScreen(
                             if (activeTab != targetTab) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 viewModel.selectTab(targetTab)
+                            }
+                            coroutineScope.launch {
+                                dockPagerState.animateScrollToPage(
+                                    page = idx,
+                                    animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                                )
                             }
                         }
 
@@ -864,18 +917,17 @@ fun MainScreen(
                             val pillWidth = maxWidth
                             val slotWidth = pillWidth / 3f
                             val densityLocal = androidx.compose.ui.platform.LocalDensity.current
-                            val pillWidthPx = with(densityLocal) { pillWidth.toPx() }
-                            val dragThresholdPx = with(densityLocal) { 28.dp.toPx() }
+                            val slotWidthPx = with(densityLocal) { slotWidth.toPx() }.coerceAtLeast(1f)
                             val latestDockIdx by androidx.compose.runtime.rememberUpdatedState(activeDockIdx)
                             var dragStartIdx by remember { mutableStateOf(0) }
-                            var cumulativeDragX by remember { mutableFloatStateOf(0f) }
-                            var didSwitchInGesture by remember { mutableStateOf(false) }
+                            var lastDragDelta by remember { mutableFloatStateOf(0f) }
+                            var lastHapticSlot by remember { mutableStateOf(0) }
 
-                            // Sliding Liquid Pill Indicator
+                            // Sliding Liquid Pill Indicator (follows liveDockProgress in real time)
                             if (activeDockIdx >= 0) {
                                 Box(
                                     modifier = Modifier
-                                        .offset(x = slotWidth * animatedDockIdx)
+                                        .offset(x = slotWidth * liveDockProgress)
                                         .width(slotWidth)
                                         .fillMaxHeight()
                                         .clip(RoundedCornerShape(26.dp))
@@ -895,38 +947,59 @@ fun MainScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .pointerInput(pillWidthPx) {
+                                    .pointerInput(slotWidthPx) {
                                         detectHorizontalDragGestures(
                                             onDragStart = {
-                                                dragStartIdx = latestDockIdx.coerceIn(0, 2)
-                                                cumulativeDragX = 0f
-                                                didSwitchInGesture = false
+                                                val startIdx = latestDockIdx.coerceIn(0, 2)
+                                                dragStartIdx = startIdx
+                                                activeListTitle = null
+                                                clearDetails()
+                                                showQueueRadioScreen = false
+                                                showNotificationsScreen = false
+                                                showSearchScreen = false
+                                                isPillDragging = true
+                                                pillDragProgress = startIdx.toFloat()
+                                                lastDragDelta = 0f
+                                                lastHapticSlot = startIdx
                                             },
                                             onHorizontalDrag = { change, dragAmount ->
                                                 change.consume()
-                                                if (didSwitchInGesture) return@detectHorizontalDragGestures
-                                                cumulativeDragX += dragAmount
-                                                if (cumulativeDragX > dragThresholdPx) {
-                                                    val nextIdx = (dragStartIdx + 1).coerceAtMost(2)
-                                                    if (nextIdx != dragStartIdx) {
-                                                        switchDockTab(nextIdx)
-                                                    }
-                                                    didSwitchInGesture = true
-                                                } else if (cumulativeDragX < -dragThresholdPx) {
-                                                    val prevIdx = (dragStartIdx - 1).coerceAtLeast(0)
-                                                    if (prevIdx != dragStartIdx) {
-                                                        switchDockTab(prevIdx)
-                                                    }
-                                                    didSwitchInGesture = true
+                                                lastDragDelta = dragAmount
+                                                val minProgress = (dragStartIdx - 1).coerceAtLeast(0).toFloat()
+                                                val maxProgress = (dragStartIdx + 1).coerceAtMost(2).toFloat()
+                                                val nextProgress = (pillDragProgress + dragAmount / slotWidthPx).coerceIn(minProgress, maxProgress)
+                                                pillDragProgress = nextProgress
+                                                val crossedSlot = kotlin.math.round(nextProgress).toInt().coerceIn(0, 2)
+                                                if (crossedSlot != lastHapticSlot) {
+                                                    lastHapticSlot = crossedSlot
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                                val targetPage = kotlin.math.round(nextProgress).toInt().coerceIn(0, 2)
+                                                val offsetFraction = (nextProgress - targetPage).coerceIn(-0.499f, 0.499f)
+                                                coroutineScope.launch {
+                                                    dockPagerState.scrollToPage(targetPage, offsetFraction)
                                                 }
                                             },
                                             onDragEnd = {
-                                                cumulativeDragX = 0f
-                                                didSwitchInGesture = false
+                                                val minIdx = (dragStartIdx - 1).coerceAtLeast(0)
+                                                val maxIdx = (dragStartIdx + 1).coerceAtMost(2)
+                                                val velocityBias = when {
+                                                    lastDragDelta > 3f -> 0.22f
+                                                    lastDragDelta < -3f -> -0.22f
+                                                    else -> 0f
+                                                }
+                                                val finalIdx = kotlin.math.round(
+                                                    (pillDragProgress + velocityBias).coerceIn(minIdx.toFloat(), maxIdx.toFloat())
+                                                ).toInt().coerceIn(minIdx, maxIdx)
+                                                isPillDragging = false
+                                                switchDockTab(finalIdx)
                                             },
                                             onDragCancel = {
-                                                cumulativeDragX = 0f
-                                                didSwitchInGesture = false
+                                                val minIdx = (dragStartIdx - 1).coerceAtLeast(0)
+                                                val maxIdx = (dragStartIdx + 1).coerceAtMost(2)
+                                                val finalIdx = kotlin.math.round(pillDragProgress).toInt().coerceIn(minIdx, maxIdx)
+                                                isPillDragging = false
+                                                switchDockTab(finalIdx)
                                             }
                                         )
                                     },

@@ -412,20 +412,20 @@ fun MainMetrolistMinimalLibraryView(
             .fillMaxSize()
             .background(appColors.background)
     ) {
-        // Warm Atmospheric Top Ambient Glow
+        // Consistent Top Ambient Glow matching Home & Search
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(300.dp)
+                .height(320.dp)
                 .background(
                     Brush.verticalGradient(
                         colors = if (appColors.isLight) {
                             listOf(appColors.surface, appColors.background)
                         } else {
                             listOf(
-                                Color(0xFF5E5648).copy(alpha = 0.62f),
-                                Color(0xFF2D2923).copy(alpha = 0.45f),
-                                Color(0xFF181715).copy(alpha = 0.25f),
+                                Color(0xFF5E5648).copy(alpha = 0.68f),
+                                Color(0xFF2D2923).copy(alpha = 0.50f),
+                                Color(0xFF181715).copy(alpha = 0.30f),
                                 appColors.background
                             )
                         }
