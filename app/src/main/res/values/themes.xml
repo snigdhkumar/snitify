@@ -2,15 +2,16 @@
 <resources>
 
     <style name="Theme.App.Starting" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#0B0B0B</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/logosnitify</item>
+        <item name="windowSplashScreenBackground">#F5F1E4</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/avd_snitify_splash</item>
+        <item name="windowSplashScreenAnimationDuration">900</item>
         <item name="postSplashScreenTheme">@style/Theme.MetrolistSnitrixAndroid</item>
     </style>
 
-    <style name="Theme.MetrolistSnitrixAndroid" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0B0B0B</item>
-        <item name="android:colorBackground">#0B0B0B</item>
-        <item name="android:windowLightStatusBar">false</item>
+    <style name="Theme.MetrolistSnitrixAndroid" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F5F1E4</item>
+        <item name="android:colorBackground">#F5F1E4</item>
+        <item name="android:windowLightStatusBar">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>

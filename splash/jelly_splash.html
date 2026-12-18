@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Snitify</title>
+
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #F5F1E4;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Minimal full-screen splash container — logo only, nothing else */
+    #splash-root {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 48%, #FAF7EE 0%, #F5F1E4 68%, #EFEAD8 100%);
+      opacity: 1;
+      transform: scale(1);
+      will-change: opacity, transform;
+      transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #splash-root.splash-ended {
+      opacity: 0;
+      transform: scale(1.035);
+      pointer-events: auto;
+    }
+
+    /* Unified responsive SVG stage: scattered jelly & snitify_jelly.png share
+       the EXACT same 0..512 coordinate space for 0.00px alignment accuracy */
+    #splash-svg {
+      width: min(96vmin, 560px);
+      height: min(96vmin, 560px);
+      overflow: visible;
+      display: block;
+      pointer-events: none;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="splash-root" aria-label="Snitify splash">
+    <svg id="splash-svg"
+         viewBox="-240 -240 992 992"
+         xmlns="http://www.w3.org/2000/svg"
+         aria-label="Snitify">
+      <defs>
+        <!-- Exact Snitify Jelly Squircle Geometry (matches snitify_jelly.png 1:1) -->
+        <path id="exact-squircle"
+              d="M 256,32
+                 C 392,32 464,104 464,240
+                 C 464,376 392,448 256,448
+                 C 120,448 48,376 48,240
+                 C 48,104 120,32 256,32 Z" />
+
+        <!-- Precision Zero-Bloat Liquid Metaball Filter (24 * 0.5 - 11.5 = 0.5 exact edge) -->
+        <filter id="jelly-metaball" x="-35%" y="-35%" width="170%" height="170%" color-interpolation-filters="sRGB">
+          <feGaussianBlur id="meta-blur" in="SourceGraphic" stdDeviation="15" result="blur" />
+          <feColorMatrix in="blur" mode="matrix"
+                         values="1 0 0 0 0
+                                 0 1 0 0 0
+                                 0 0 1 0 0
+                                 0 0 0 24 -11.5" result="goo" />
+        </filter>
+
+        <!-- Exact Base Emerald Gradient matching snitify_jelly.png -->
+        <radialGradient id="mold-emerald-grad" cx="34%" cy="22%" r="86%" fx="28%" fy="18%">
+          <stop offset="0%" stop-color="#9BE368" />
+          <stop offset="28%" stop-color="#38DA77" />
+          <stop offset="64%" stop-color="#12C566" />
+          <stop offset="100%" stop-color="#098A46" />
+        </radialGradient>
+
+        <!-- Glossy Droplet Emerald Gradients -->
+        <radialGradient id="blob-emerald-a" cx="34%" cy="26%" r="74%">
+          <stop offset="0%" stop-color="#9CE66B" />
+          <stop offset="34%" stop-color="#35D876" />
+          <stop offset="72%" stop-color="#12C566" />
+          <stop offset="100%" stop-color="#098A46" />
+        </radialGradient>
+
+        <radialGradient id="blob-emerald-b" cx="36%" cy="28%" r="74%">
+          <stop offset="0%" stop-color="#7EE274" />
+          <stop offset="44%" stop-color="#1AC869" />
+          <stop offset="82%" stop-color="#0E9E51" />
+          <stop offset="100%" stop-color="#087B3E" />
+        </radialGradient>
+
+        <!-- Milk-Jelly Droplet Gradient -->
+        <radialGradient id="blob-milk" cx="35%" cy="28%" r="72%">
+          <stop offset="0%" stop-color="#FFFFFF" />
+          <stop offset="56%" stop-color="#F4FBF5" />
+          <stop offset="100%" stop-color="#AEEBC5" />
+        </radialGradient>
+
+        <!-- Soft Caustic Ground Shadow beneath the assembling jelly -->
+        <radialGradient id="caustic-floor" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#12C566" stop-opacity="0.42" />
+          <stop offset="56%" stop-color="#8ED462" stop-opacity="0.20" />
+          <stop offset="100%" stop-color="#12C566" stop-opacity="0" />
+        </radialGradient>
+
+        <filter id="floor-blur" x="-35%" y="-60%" width="170%" height="220%">
+          <feGaussianBlur stdDeviation="12" />
+        </filter>
+      </defs>
+
+      <!-- UNIFIED ASSEMBLY GROUP:
+           Both the liquid metaball layer AND snitify_jelly.png share the EXACT same
+           continuous physics transform around (256, 240) — zero jump, zero mismatch. -->
+      <g id="assembly-root">
+        <!-- Dynamic soft caustic shadow while blobs coalesce (hands off smoothly to PNG shadow) -->
+        <ellipse id="merge-shadow" cx="256" cy="454" rx="110" ry="16"
+                 fill="url(#caustic-floor)" filter="url(#floor-blur)" opacity="0" />
+
+        <!-- LAYER 1: Liquid Metaball Coalescing Jelly + Exact Squircle Mold -->
+        <g id="metaball-layer" filter="url(#jelly-metaball)">
+          <!-- Exact squircle mold that inflates seamlessly as droplets pour into it -->
+          <use id="squircle-mold" href="#exact-squircle" fill="url(#mold-emerald-grad)" opacity="0" />
+          <!-- Dynamic scattered droplets inserted here -->
+          <g id="blob-group"></g>
+        </g>
+
+        <!-- Crisp wet specular glints riding on individual scattered droplets -->
+        <g id="gloss-group"></g>
+
+        <!-- LAYER 2: Actual snitify_jelly.png locked 1:1 on top of the exact squircle mold -->
+        <image id="snitify-logo"
+               href="snitify_jelly.png"
+               x="0" y="0"
+               width="512" height="512"
+               preserveAspectRatio="xMidYMid meet"
+               opacity="0" />
+      </g>
+    </svg>
+  </div>
+
+  <script>
+    (function () {
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+      const splashRoot = document.getElementById('splash-root');
+      const assemblyRoot = document.getElementById('assembly-root');
+      const metaballLayer = document.getElementById('metaball-layer');
+      const metaBlur = document.getElementById('meta-blur');
+      const squircleMold = document.getElementById('squircle-mold');
+      const blobGroup = document.getElementById('blob-group');
+      const glossGroup = document.getElementById('gloss-group');
+      const mergeShadow = document.getElementById('merge-shadow');
+      const snitifyLogo = document.getElementById('snitify-logo');
+
+      // Exact optical center of snitify_jelly.png squircle body (48..464, 32..448)
+      const CX = 256;
+      const CY = 240;
+
+      // Scattered jelly droplets around the canvas — every target (ex, ey) lands
+      // strictly INSIDE the exact squircle boundary (x: 118..394, y: 102..378)
+      // so zero droplet edges ever poke out during the final handoff.
+      const blobSpecs = [
+        // Wave 1: 4 primary corner emerald globs pouring into the 4 squircle shoulders
+        { sx: -115, sy: -95,  ex: 174, ey: 158, r0: 44, r1: 82, delay: 0.00, dur: 1.85, curve: -78, fill: 'url(#blob-emerald-a)', impulse: 0.022 },
+        { sx:  625, sy: -80,  ex: 338, ey: 158, r0: 40, r1: 80, delay: 0.06, dur: 1.88, curve:  82, fill: 'url(#blob-emerald-b)', impulse: -0.020 },
+        { sx: -105, sy:  585, ex: 174, ey: 322, r0: 42, r1: 82, delay: 0.04, dur: 1.92, curve:  74, fill: 'url(#blob-emerald-b)', impulse: -0.020 },
+        { sx:  632, sy:  575, ex: 338, ey: 322, r0: 44, r1: 82, delay: 0.10, dur: 1.90, curve: -72, fill: 'url(#blob-emerald-a)', impulse: 0.022 },
+
+        // Wave 1B: 4 cardinal emerald globs bridging top/bottom/left/right faces
+        { sx:  248, sy: -175, ex: 256, ey: 154, r0: 34, r1: 72, delay: 0.12, dur: 1.82, curve:  48, fill: 'url(#blob-emerald-a)', impulse: -0.026 },
+        { sx:  264, sy:  665, ex: 256, ey: 326, r0: 35, r1: 72, delay: 0.14, dur: 1.86, curve: -50, fill: 'url(#blob-emerald-b)', impulse: -0.026 },
+        { sx: -180, sy:  246, ex: 170, ey: 240, r0: 34, r1: 70, delay: 0.16, dur: 1.84, curve:  52, fill: 'url(#blob-emerald-a)', impulse: 0.028 },
+        { sx:  692, sy:  232, ex: 342, ey: 240, r0: 33, r1: 70, delay: 0.15, dur: 1.88, curve: -48, fill: 'url(#blob-emerald-b)', impulse: 0.028 },
+
+        // Wave 2: 4 smaller stray droplets arriving smoothly into the already-forming cushion
+        { sx:   56, sy: -165, ex: 222, ey: 192, r0: 20, r1: 28, delay: 0.28, dur: 1.82, curve: -54, fill: 'url(#blob-emerald-a)', impulse: -0.014 },
+        { sx:  472, sy:  648, ex: 292, ey: 288, r0: 19, r1: 26, delay: 0.34, dur: 1.80, curve:  50, fill: 'url(#blob-emerald-b)', impulse: -0.014 },
+        { sx:  648, sy:   72, ex: 312, ey: 214, r0: 18, r1: 24, delay: 0.38, dur: 1.78, curve:  42, fill: 'url(#blob-emerald-a)', impulse: 0.016 },
+        { sx: -136, sy:  408, ex: 204, ey: 276, r0: 17, r1: 24, delay: 0.42, dur: 1.76, curve: -44, fill: 'url(#blob-emerald-b)', impulse: 0.016 },
+
+        // Two subtle milk-jelly droplets absorbed smoothly into the center note zone
+        { sx:  124, sy:  612, ex: 236, ey: 282, r0: 15, r1: 18, delay: 0.24, dur: 1.80, curve:  38, fill: 'url(#blob-milk)', impulse: 0.008 },
+        { sx:  418, sy: -136, ex: 284, ey: 190, r0: 14, r1: 18, delay: 0.28, dur: 1.78, curve: -36, fill: 'url(#blob-milk)', impulse: 0.008 }
+      ];
+
+      let rafId = null;
+      let nodes = [];
+
+      // Smooth C2-continuous easing functions (zero derivative jumps)
+      function clamp01(v) {
+        return v < 0 ? 0 : v > 1 ? 1 : v;
+      }
+
+      function smootherstep(t) {
+        t = clamp01(t);
+        return t * t * t * (t * (t * 6 - 15) + 10);
+      }
+
+      function easeInOutQuint(t) {
+        t = clamp01(t);
+        return t < 0.5 ? 16 * t * t * t * t * t : 1 - Math.pow(-2 * t + 2, 5) / 2;
+      }
+
+      function buildBlobs() {
+        blobGroup.innerHTML = '';
+        glossGroup.innerHTML = '';
+        nodes = blobSpecs.map((spec) => {
+          const el = document.createElementNS(SVG_NS, 'ellipse');
+          el.setAttribute('fill', spec.fill);
+          blobGroup.appendChild(el);
+
+          const gloss = document.createElementNS(SVG_NS, 'ellipse');
+          gloss.setAttribute('fill', '#FFFFFF');
+          glossGroup.appendChild(gloss);
+
+          return { spec, el, gloss, pulsed: false };
+        });
+      }
+
+      function runSplash() {
+        cancelAnimationFrame(rafId);
+
+        splashRoot.classList.remove('splash-ended');
+        assemblyRoot.setAttribute('transform', '');
+        metaballLayer.setAttribute('opacity', '1');
+        metaBlur.setAttribute('stdDeviation', '15');
+        squircleMold.setAttribute('opacity', '0');
+        squircleMold.setAttribute('transform', `translate(${CX} ${CY}) scale(0.01) translate(${-CX} ${-CY})`);
+        snitifyLogo.setAttribute('opacity', '0');
+        mergeShadow.setAttribute('opacity', '0');
+
+        buildBlobs();
+
+        const startTime = performance.now();
+        let prevTime = startTime;
+
+        // Continuous physical spring state for incompressible gelatin wobble
+        // q = horizontal strain; scaleX = 1 + q, scaleY = 1 / (1 + q)
+        let springQ = 0;
+        let springV = 0;
+        const STIFFNESS = 115; // viscous jelly frequency
+        const DAMPING = 7.4;   // silky smooth natural decay
+
+        // Exact choreographed timeline (all overlapping smoothly with C2 continuity):
+        // 0.00s - 2.18s : Scattered droplets travel inward & fuse via liquid metaball bridges
+        // 1.15s - 2.15s : Exact squircle mold inflates inside metaball as droplets feed it
+        // 1.95s - 2.65s : Metaball blur smoothly tightens (15 -> 1.2) into 1:1 squircle contour
+        // 1.85s - 2.75s : snitify_jelly.png emerges smoothly on top (0 -> 1) with zero edge shift
+        // 2.75s - 3.05s : Underlying metaball layer dissolves invisibly behind opaque PNG
+        // 3.65s         : Splash screen glides out cleanly
+        const MOLD_START = 1.15;
+        const MOLD_DUR = 1.00;
+        const BLUR_RELAX_START = 1.95;
+        const BLUR_RELAX_DUR = 0.70;
+        const LOGO_REVEAL_START = 1.85;
+        const LOGO_REVEAL_DUR = 0.90;
+        const META_HIDE_START = 2.75;
+        const META_HIDE_DUR = 0.30;
+        const END_AT = 3.70;
+
+        function frame(now) {
+          const dt = Math.min(0.05, Math.max(0.001, (now - prevTime) / 1000));
+          prevTime = now;
+          const elapsed = (now - startTime) / 1000;
+
+          // 1. Update scattered jelly droplets
+          let sumT = 0;
+          for (let i = 0; i < nodes.length; i++) {
+            const node = nodes[i];
+            const { spec, el, gloss } = node;
+            const rawT = clamp01((elapsed - spec.delay) / spec.dur);
+            const t = easeInOutQuint(rawT);
+            sumT += t;
+
+            // Inject a gentle physical jelly impulse as each droplet merges into the rim
+            if (!node.pulsed && rawT >= 0.78) {
+              node.pulsed = true;
+              springV += spec.impulse * 9.5;
+            }
+
+            // Curved organic trajectory toward interior of squircle
+            const mx = (spec.sx + spec.ex) * 0.5 + spec.curve;
+            const my = (spec.sy + spec.ey) * 0.5 - spec.curve * 0.6;
+            const inv = 1 - t;
+            const x = inv * inv * spec.sx + 2 * inv * t * mx + t * t * spec.ex;
+            const y = inv * inv * spec.sy + 2 * inv * t * my + t * t * spec.ey;
+
+            // Analytic tangent for exact velocity-aligned droplet elongation
+            const dx = 2 * inv * (mx - spec.sx) + 2 * t * (spec.ex - mx);
+            const dy = 2 * inv * (my - spec.sy) + 2 * t * (spec.ey - my);
+            const angleDeg = Math.atan2(dy, dx) * (180 / Math.PI);
+
+            const speedBell = Math.sin(rawT * Math.PI);
+            const r = spec.r0 + (spec.r1 - spec.r0) * t;
+            const stretch = 1 + speedBell * 0.24;
+            const squish = 1 - speedBell * 0.14;
+
+            // Gentle fade-in at launch; smoothly tucked inside mold once converged
+            const appear = smootherstep(elapsed / 0.42);
+            el.setAttribute('cx', x.toFixed(1));
+            el.setAttribute('cy', y.toFixed(1));
+            el.setAttribute('rx', (r * stretch).toFixed(1));
+            el.setAttribute('ry', (r * squish).toFixed(1));
+            el.setAttribute('opacity', appear.toFixed(3));
+            el.setAttribute('transform', `rotate(${angleDeg.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})`);
+
+            // Wet glossy highlight bead riding on each free droplet, fading out before fusion
+            const glossAlpha = appear * (1 - smootherstep((rawT - 0.52) / 0.28)) * 0.76;
+            if (glossAlpha > 0.004) {
+              const gx = x - r * 0.28;
+              const gy = y - r * 0.30;
+              gloss.setAttribute('cx', gx.toFixed(1));
+              gloss.setAttribute('cy', gy.toFixed(1));
+              gloss.setAttribute('rx', (r * 0.25).toFixed(1));
+              gloss.setAttribute('ry', (r * 0.14).toFixed(1));
+              gloss.setAttribute('opacity', glossAlpha.toFixed(3));
+              gloss.setAttribute('transform', `rotate(-30 ${gx.toFixed(1)} ${gy.toFixed(1)})`);
+            } else {
+              gloss.setAttribute('opacity', '0');
+            }
+          }
+
+          // 2. Inflate the exact squircle mold smoothly inside the metaball filter
+          const moldT = smootherstep((elapsed - MOLD_START) / MOLD_DUR);
+          if (moldT > 0) {
+            const moldScale = 0.28 + 0.72 * moldT;
+            const moldOpacity = clamp01(moldT * 1.45);
+            squircleMold.setAttribute('opacity', moldOpacity.toFixed(3));
+            squircleMold.setAttribute(
+              'transform',
+              `translate(${CX} ${CY}) scale(${moldScale.toFixed(4)}) translate(${-CX} ${-CY})`
+            );
+          }
+
+          // 3. Relax metaball blur smoothly so the fused contour tightens to 1:1 exact squircle edge
+          const relaxT = smootherstep((elapsed - BLUR_RELAX_START) / BLUR_RELAX_DUR);
+          const currentBlur = 15 - 13.8 * relaxT; // 15.0 -> 1.2
+          metaBlur.setAttribute('stdDeviation', currentBlur.toFixed(2));
+
+          // 4. Seamlessly materialize snitify_jelly.png directly over the 1:1 matched squircle
+          const logoT = smootherstep((elapsed - LOGO_REVEAL_START) / LOGO_REVEAL_DUR);
+          snitifyLogo.setAttribute('opacity', logoT.toFixed(3));
+
+          // 5. Hand off temporary caustic floor shadow smoothly into snitify_jelly.png's baked shadow
+          const avgT = sumT / nodes.length;
+          const floorBuild = smootherstep((avgT - 0.30) / 0.58);
+          const floorOpacity = floorBuild * (1 - logoT);
+          mergeShadow.setAttribute('opacity', floorOpacity.toFixed(3));
+          mergeShadow.setAttribute('rx', (82 + floorBuild * 72).toFixed(1));
+
+          // 6. Once snitify_jelly.png is 100% opaque, dissolve underlying metaball invisibly
+          if (elapsed >= META_HIDE_START) {
+            const hideT = smootherstep((elapsed - META_HIDE_START) / META_HIDE_DUR);
+            metaballLayer.setAttribute('opacity', (1 - hideT).toFixed(3));
+          }
+
+          // 7. Integrate continuous area-preserving gelatin spring (both layers move as ONE body!)
+          const accel = -STIFFNESS * springQ - DAMPING * springV;
+          springV += accel * dt;
+          springQ += springV * dt;
+          // Clamp extreme strain just in case of background-tab dt spike
+          springQ = Math.max(-0.085, Math.min(0.085, springQ));
+
+          const sx = 1 + springQ;
+          const sy = 1 / sx; // strict volume/area preservation like real jelly!
+          assemblyRoot.setAttribute(
+            'transform',
+            `translate(${CX} ${CY}) scale(${sx.toFixed(5)} ${sy.toFixed(5)}) translate(${-CX} ${-CY})`
+          );
+
+          if (elapsed < END_AT) {
+            rafId = requestAnimationFrame(frame);
+          } else {
+            // Settle to exact identity and end splash cleanly
+            assemblyRoot.setAttribute('transform', '');
+            metaballLayer.setAttribute('opacity', '0');
+            snitifyLogo.setAttribute('opacity', '1');
+            splashRoot.classList.add('splash-ended');
+            window.dispatchEvent(new CustomEvent('snitify:splashEnd'));
+          }
+        }
+
+        rafId = requestAnimationFrame(frame);
+      }
+
+      // Quiet tap-to-replay after splash finishes (zero visible UI)
+      splashRoot.addEventListener('click', () => {
+        if (splashRoot.classList.contains('splash-ended')) {
+          runSplash();
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'r' || e.key === 'R') {
+          runSplash();
+        }
+      });
+
+      // Wait until snitify_jelly.png is decoded so there's zero first-frame hitch
+      const preload = new Image();
+      preload.onload = runSplash;
+      preload.onerror = runSplash;
+      preload.src = 'snitify_jelly.png';
+    })();
+  </script>
+</body>
+</html>

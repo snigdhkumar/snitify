@@ -1,8 +1,10 @@
 package com.snitrix.snitify.ui.theme
 
+import android.app.UiModeManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.os.Build
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -127,11 +129,13 @@ object ThemeManager {
     private const val PREFS_NAME = "metrolist_theme_prefs"
     private const val KEY_THEME = "selected_theme"
     private const val KEY_THEME_MODE = "selected_theme_mode"
+    private const val KEY_OS_NIGHT_SYNCED = "os_night_mode_synced"
     private const val KEY_WAVY_SLIDER = "wavy_slider_enabled"
     private const val KEY_BG_STYLE = "player_bg_style"
     private const val KEY_THUMBNAIL_ROTATION = "thumbnail_rotation_enabled"
     private const val KEY_LYRICS_ENABLED = "now_playing_lyrics_enabled"
 
+    private var appContext: Context? = null
     private var prefs: SharedPreferences? = null
     private var isSystemDark: Boolean = true
     private var preferredDarkTheme: AppTheme = AppTheme.EMERALD_GREEN
@@ -158,6 +162,9 @@ object ThemeManager {
     val lyricsEnabled: StateFlow<Boolean> = _lyricsEnabled.asStateFlow()
 
     fun init(context: Context) {
+        if (appContext == null) {
+            appContext = context.applicationContext
+        }
         if (prefs == null) {
             prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             isSystemDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
@@ -182,6 +189,10 @@ object ThemeManager {
             _themeMode.value = mode
             applyResolvedTheme()
 
+            if (prefs?.getString(KEY_OS_NIGHT_SYNCED, null) != mode.key) {
+                syncApplicationNightMode(mode)
+            }
+
             val wavy = prefs?.getBoolean(KEY_WAVY_SLIDER, false) ?: false
             _wavySliderEnabled.value = wavy
 
@@ -200,6 +211,7 @@ object ThemeManager {
     fun setThemeMode(mode: ThemeMode) {
         _themeMode.value = mode
         prefs?.edit()?.putString(KEY_THEME_MODE, mode.key)?.apply()
+        syncApplicationNightMode(mode)
         applyResolvedTheme()
     }
 
@@ -213,21 +225,35 @@ object ThemeManager {
     }
 
     fun setTheme(theme: AppTheme) {
-        if (theme != AppTheme.RHYTHM_HUES_LIGHT) {
+        val targetMode = if (theme != AppTheme.RHYTHM_HUES_LIGHT) {
             preferredDarkTheme = theme
-            _themeMode.value = ThemeMode.DARK
-            prefs?.edit()
-                ?.putString(KEY_THEME, theme.key)
-                ?.putString(KEY_THEME_MODE, ThemeMode.DARK.key)
-                ?.apply()
+            ThemeMode.DARK
         } else {
-            _themeMode.value = ThemeMode.LIGHT
-            prefs?.edit()
-                ?.putString(KEY_THEME, theme.key)
-                ?.putString(KEY_THEME_MODE, ThemeMode.LIGHT.key)
-                ?.apply()
+            ThemeMode.LIGHT
         }
+        _themeMode.value = targetMode
+        prefs?.edit()
+            ?.putString(KEY_THEME, theme.key)
+            ?.putString(KEY_THEME_MODE, targetMode.key)
+            ?.apply()
+        syncApplicationNightMode(targetMode)
         setThemeInternal(theme)
+    }
+
+    private fun syncApplicationNightMode(mode: ThemeMode) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val ctx = appContext ?: return
+        try {
+            val uiModeManager = ctx.getSystemService(UiModeManager::class.java) ?: return
+            val targetNightMode = when (mode) {
+                ThemeMode.AUTO -> UiModeManager.MODE_NIGHT_AUTO
+                ThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO
+                ThemeMode.DARK -> UiModeManager.MODE_NIGHT_YES
+            }
+            uiModeManager.setApplicationNightMode(targetNightMode)
+            prefs?.edit()?.putString(KEY_OS_NIGHT_SYNCED, mode.key)?.apply()
+        } catch (_: Throwable) {
+        }
     }
 
     private fun applyResolvedTheme() {

@@ -113,6 +113,7 @@ fun MainScreen(
     val currentTrack by viewModel.currentTrack.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
     val isTrackLoading by viewModel.isTrackLoading.collectAsState()
+    val isVoiceSearchOpen by viewModel.isVoiceSearchOpen.collectAsState()
     val likedTrackIds by viewModel.likedTrackIds.collectAsState()
     val progressMs by viewModel.progressMs.collectAsState()
     val durationMs by viewModel.durationMs.collectAsState()
@@ -574,7 +575,7 @@ fun MainScreen(
 
         // Mini Player & Bottom Navigation overlay block
         AnimatedVisibility(
-            visible = !showNowPlaying && !showArtistSelectionScreen && !showLanguageSelectionScreen,
+            visible = !showNowPlaying && !showArtistSelectionScreen && !showLanguageSelectionScreen && !isVoiceSearchOpen,
             enter = slideInVertically(initialOffsetY = { it }),
             exit = slideOutVertically(targetOffsetY = { it }),
             modifier = Modifier.align(Alignment.BottomCenter)
@@ -864,7 +865,11 @@ fun MainScreen(
                             val slotWidth = pillWidth / 3f
                             val densityLocal = androidx.compose.ui.platform.LocalDensity.current
                             val pillWidthPx = with(densityLocal) { pillWidth.toPx() }
-                            var dragPointerX by remember { mutableFloatStateOf(0f) }
+                            val dragThresholdPx = with(densityLocal) { 28.dp.toPx() }
+                            val latestDockIdx by androidx.compose.runtime.rememberUpdatedState(activeDockIdx)
+                            var dragStartIdx by remember { mutableStateOf(0) }
+                            var cumulativeDragX by remember { mutableFloatStateOf(0f) }
+                            var didSwitchInGesture by remember { mutableStateOf(false) }
 
                             // Sliding Liquid Pill Indicator
                             if (activeDockIdx >= 0) {
@@ -892,14 +897,36 @@ fun MainScreen(
                                     .fillMaxSize()
                                     .pointerInput(pillWidthPx) {
                                         detectHorizontalDragGestures(
-                                            onDragStart = { offset ->
-                                                dragPointerX = offset.x
+                                            onDragStart = {
+                                                dragStartIdx = latestDockIdx.coerceIn(0, 2)
+                                                cumulativeDragX = 0f
+                                                didSwitchInGesture = false
                                             },
                                             onHorizontalDrag = { change, dragAmount ->
                                                 change.consume()
-                                                dragPointerX = (dragPointerX + dragAmount).coerceIn(0f, pillWidthPx)
-                                                val targetIdx = ((dragPointerX / pillWidthPx) * 3f).toInt().coerceIn(0, 2)
-                                                switchDockTab(targetIdx)
+                                                if (didSwitchInGesture) return@detectHorizontalDragGestures
+                                                cumulativeDragX += dragAmount
+                                                if (cumulativeDragX > dragThresholdPx) {
+                                                    val nextIdx = (dragStartIdx + 1).coerceAtMost(2)
+                                                    if (nextIdx != dragStartIdx) {
+                                                        switchDockTab(nextIdx)
+                                                    }
+                                                    didSwitchInGesture = true
+                                                } else if (cumulativeDragX < -dragThresholdPx) {
+                                                    val prevIdx = (dragStartIdx - 1).coerceAtLeast(0)
+                                                    if (prevIdx != dragStartIdx) {
+                                                        switchDockTab(prevIdx)
+                                                    }
+                                                    didSwitchInGesture = true
+                                                }
+                                            },
+                                            onDragEnd = {
+                                                cumulativeDragX = 0f
+                                                didSwitchInGesture = false
+                                            },
+                                            onDragCancel = {
+                                                cumulativeDragX = 0f
+                                                didSwitchInGesture = false
                                             }
                                         )
                                     },

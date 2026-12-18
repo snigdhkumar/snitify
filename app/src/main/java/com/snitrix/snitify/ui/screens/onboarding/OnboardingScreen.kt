@@ -14,7 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import com.snitrix.snitify.ui.theme.LocalAppThemeColors
 import com.snitrix.snitify.ui.viewmodel.OnboardingViewModel
 
 @Composable
@@ -25,6 +25,7 @@ fun OnboardingScreen(
 ) {
     val currentStep by viewModel.currentStep.collectAsState()
     val selectedLanguages by viewModel.selectedLanguages.collectAsState()
+    val appColors = LocalAppThemeColors.current
 
     val handleSkip = {
         viewModel.skipCurrentStep()
@@ -48,18 +49,17 @@ fun OnboardingScreen(
         },
         modifier = modifier
             .fillMaxSize()
-            .background(com.snitrix.snitify.ui.theme.LocalAppThemeColors.current.background),
+            .background(appColors.background),
         label = "onboarding_step_transition"
     ) { step ->
         when (step) {
             0 -> WelcomeStep(
                 onGetStartedClick = { viewModel.nextStep() },
-                onSkipClick = null // No skip button on very first screen
+                onSkipClick = null
             )
             1 -> UserProfileStep(
                 onBackClick = { viewModel.previousStep() },
                 onNextClick = { viewModel.nextStep() }
-                // No skip button on user profile setup screen
             )
             2 -> LanguageStep(
                 selectedLanguages = selectedLanguages,

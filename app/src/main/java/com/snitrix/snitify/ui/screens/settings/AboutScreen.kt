@@ -179,11 +179,9 @@ fun AboutScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.logosnitify),
+                        painter = painterResource(id = R.drawable.snitify_jelly),
                         contentDescription = "Snitify Logo",
-                        modifier = Modifier
-                            .height(32.dp)
-                            .clip(RoundedCornerShape(8.dp)),
+                        modifier = Modifier.height(36.dp),
                         contentScale = ContentScale.Fit
                     )
                     Spacer(modifier = Modifier.height(10.dp))

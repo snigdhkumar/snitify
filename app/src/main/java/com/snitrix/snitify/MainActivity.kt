@@ -65,14 +65,50 @@ class MainActivity : ComponentActivity() {
     ) { /* result handled silently */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val splashScreen = installSplashScreen()
-        splashScreen.setKeepOnScreenCondition { onboardingViewModel.isOnboardingFinished.value == null }
-
-        enableEdgeToEdge()
-        super.onCreate(savedInstanceState)
-
-        // Initialize ThemeManager & ProfileManager
+        // Initialize ThemeManager before configuring edge-to-edge so status/nav bar icons match immediately
         com.snitrix.snitify.ui.theme.ThemeManager.init(this)
+        val systemIsDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        com.snitrix.snitify.ui.theme.ThemeManager.updateSystemDarkMode(systemIsDark)
+        val isLight = com.snitrix.snitify.ui.theme.ThemeManager.themeColors.value.isLight
+        val barStyle = if (isLight) {
+            androidx.activity.SystemBarStyle.light(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            )
+        } else {
+            androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        }
+
+        val splashScreen = installSplashScreen()
+        splashScreen.setKeepOnScreenCondition {
+            onboardingViewModel.isOnboardingFinished.value == null
+        }
+        splashScreen.setOnExitAnimationListener { provider ->
+            val iconStart = provider.iconAnimationStartMillis
+            val remainingMs = if (iconStart > 0L) {
+                (iconStart + 920L - System.currentTimeMillis()).coerceIn(0L, 920L)
+            } else {
+                0L
+            }
+            provider.view.animate()
+                .alpha(0f)
+                .scaleX(1.02f)
+                .scaleY(1.02f)
+                .setStartDelay(remainingMs)
+                .setDuration(60L)
+                .withEndAction {
+                    provider.remove()
+                    applySystemBarAppearance()
+                    PlaybackManager.init(this@MainActivity)
+                }
+                .start()
+        }
+
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+        applySystemBarAppearance()
+
         com.snitrix.snitify.utils.ProfileManager.init(this)
 
         // Request notification permission on Android 13+
@@ -84,14 +120,14 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Initialize CipherDeobfuscator (needed for WEB_REMIX stream decryption)
-        CipherDeobfuscator.initialize(this)
-
-        // Bootstrap InnerTube YouTube client locale
-        YouTube.locale = YouTubeLocale(gl = "US", hl = "en")
-
-        // Fetch visitorData on background so InnerTube requests are authenticated
+        // Initialize CipherDeobfuscator and InnerTube client on background so splash Frame 1 never stalls
         CoroutineScope(Dispatchers.IO).launch {
+            CipherDeobfuscator.initialize(applicationContext)
+        }
+
+        // Bootstrap InnerTube YouTube client locale + visitorData off main thread
+        CoroutineScope(Dispatchers.IO).launch {
+            YouTube.locale = YouTubeLocale(gl = "US", hl = "en")
             try {
                 val visitorData = YouTube.visitorData().getOrNull()
                 YouTube.visitorData = visitorData
@@ -101,15 +137,11 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Initialize PlaybackManager with ExoPlayer
-        PlaybackManager.init(this)
-
         handleDownloadsIntent(intent)
 
         setContent {
             MetrolistSnitrixAndroidTheme {
                 val isOnboardingFinished by onboardingViewModel.isOnboardingFinished.collectAsState()
-
                 when (isOnboardingFinished) {
                     null -> {
                         Box(
@@ -134,6 +166,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun applySystemBarAppearance() {
+        val light = com.snitrix.snitify.ui.theme.ThemeManager.themeColors.value.isLight
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applySystemBarAppearance()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val systemIsDark = (newConfig.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        com.snitrix.snitify.ui.theme.ThemeManager.updateSystemDarkMode(systemIsDark)
+        applySystemBarAppearance()
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -142,6 +197,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        applySystemBarAppearance()
         PlaybackManager.syncState()
     }
 

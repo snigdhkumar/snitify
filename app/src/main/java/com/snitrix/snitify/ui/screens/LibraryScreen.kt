@@ -1043,7 +1043,7 @@ fun MainMetrolistMinimalLibraryView(
                                             }
                                             Text(
                                                 text = "Playlist • ${entry.songCount} songs",
-                                                color = SpotifyTextSubdued,
+                                                color = appColors.onSurfaceVariant,
                                                 fontSize = 12.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -1375,7 +1375,7 @@ fun MainMetrolistMinimalLibraryView(
             }
             ModalBottomSheet(
                 onDismissRequest = { selectedPlaylistForMenu = null },
-                containerColor = SpotifyDarkGrey,
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
                 scrimColor = Color.Black.copy(alpha = 0.5f),
                 contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
                 dragHandle = {
@@ -1416,7 +1416,7 @@ fun MainMetrolistMinimalLibraryView(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = currentPl.name,
-                                color = Color.White,
+                                color = appColors.onBackground,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -1425,7 +1425,7 @@ fun MainMetrolistMinimalLibraryView(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "Playlist • ${sheetSongs.size} songs",
-                                color = SpotifyTextSubdued,
+                                color = appColors.onSurfaceVariant,
                                 fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1434,7 +1434,7 @@ fun MainMetrolistMinimalLibraryView(
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider(color = SpotifyBorderGrey, thickness = 0.5.dp)
+                    HorizontalDivider(color = appColors.divider, thickness = 0.5.dp)
                     Spacer(modifier = Modifier.height(8.dp))
 
                     // Option 1: Share
@@ -1456,13 +1456,13 @@ fun MainMetrolistMinimalLibraryView(
                         Icon(
                             painter = painterResource(id = R.drawable.encore_icon_share_android_24),
                             contentDescription = "Share",
-                            tint = Color.White,
+                            tint = appColors.onBackground,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(18.dp))
                         Text(
                             text = "Share",
-                            color = Color.White,
+                            color = appColors.onBackground,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -1493,13 +1493,13 @@ fun MainMetrolistMinimalLibraryView(
                                 id = if (isPinned) R.drawable.encore_icon_pin_active_24 else R.drawable.encore_icon_pin_24
                             ),
                             contentDescription = if (isPinned) "Unpin playlist" else "Pin playlist",
-                            tint = Color.White,
+                            tint = appColors.onBackground,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(18.dp))
                         Text(
                             text = if (isPinned) "Unpin playlist" else "Pin playlist",
-                            color = Color.White,
+                            color = appColors.onBackground,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -1519,13 +1519,13 @@ fun MainMetrolistMinimalLibraryView(
                         Icon(
                             painter = painterResource(id = R.drawable.encore_icon_edit_24),
                             contentDescription = "Edit playlist",
-                            tint = Color.White,
+                            tint = appColors.onBackground,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(18.dp))
                         Text(
                             text = "Edit playlist",
-                            color = Color.White,
+                            color = appColors.onBackground,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -1545,13 +1545,13 @@ fun MainMetrolistMinimalLibraryView(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_delete),
                             contentDescription = "Delete playlist",
-                            tint = Color.White,
+                            tint = appColors.onBackground,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(18.dp))
                         Text(
                             text = "Delete playlist",
-                            color = Color.White,
+                            color = appColors.onBackground,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -1564,7 +1564,7 @@ fun MainMetrolistMinimalLibraryView(
         if (showLikedSongsMenu) {
             ModalBottomSheet(
                 onDismissRequest = { showLikedSongsMenu = false },
-                containerColor = SpotifyDarkGrey,
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
                 scrimColor = Color.Black.copy(alpha = 0.5f),
                 contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
                 dragHandle = {
@@ -1611,7 +1611,7 @@ fun MainMetrolistMinimalLibraryView(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Liked Songs",
-                                color = Color.White,
+                                color = appColors.onBackground,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -1620,7 +1620,7 @@ fun MainMetrolistMinimalLibraryView(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "Playlist • ${favorites.size} songs",
-                                color = SpotifyTextSubdued,
+                                color = appColors.onSurfaceVariant,
                                 fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1629,7 +1629,7 @@ fun MainMetrolistMinimalLibraryView(
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider(color = SpotifyBorderGrey, thickness = 0.5.dp)
+                    HorizontalDivider(color = appColors.divider, thickness = 0.5.dp)
                     Spacer(modifier = Modifier.height(8.dp))
 
                     // Option 1: Share
@@ -1651,13 +1651,13 @@ fun MainMetrolistMinimalLibraryView(
                         Icon(
                             painter = painterResource(id = R.drawable.encore_icon_share_android_24),
                             contentDescription = "Share",
-                            tint = Color.White,
+                            tint = appColors.onBackground,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(18.dp))
                         Text(
                             text = "Share",
-                            color = Color.White,
+                            color = appColors.onBackground,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -1685,13 +1685,13 @@ fun MainMetrolistMinimalLibraryView(
                                 id = if (isLikedSongsPinned) R.drawable.encore_icon_pin_active_24 else R.drawable.encore_icon_pin_24
                             ),
                             contentDescription = if (isLikedSongsPinned) "Unpin playlist" else "Pin playlist",
-                            tint = Color.White,
+                            tint = appColors.onBackground,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(18.dp))
                         Text(
                             text = if (isLikedSongsPinned) "Unpin playlist" else "Pin playlist",
-                            color = Color.White,
+                            color = appColors.onBackground,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -1711,13 +1711,13 @@ fun MainMetrolistMinimalLibraryView(
                         Icon(
                             painter = painterResource(id = R.drawable.encore_icon_clear_24),
                             contentDescription = "Clear all Favorites",
-                            tint = Color.White,
+                            tint = appColors.onBackground,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(18.dp))
                         Text(
                             text = "Clear all Favorites",
-                            color = Color.White,
+                            color = appColors.onBackground,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -1730,7 +1730,7 @@ fun MainMetrolistMinimalLibraryView(
         if (showDownloadsMenu) {
             ModalBottomSheet(
                 onDismissRequest = { showDownloadsMenu = false },
-                containerColor = SpotifyDarkGrey,
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
                 scrimColor = Color.Black.copy(alpha = 0.5f),
                 contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
                 dragHandle = {
@@ -1773,7 +1773,7 @@ fun MainMetrolistMinimalLibraryView(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Downloaded Songs",
-                                color = Color.White,
+                                color = appColors.onBackground,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -1782,7 +1782,7 @@ fun MainMetrolistMinimalLibraryView(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "Playlist • ${downloads.size} songs",
-                                color = SpotifyTextSubdued,
+                                color = appColors.onSurfaceVariant,
                                 fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1791,7 +1791,7 @@ fun MainMetrolistMinimalLibraryView(
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider(color = SpotifyBorderGrey, thickness = 0.5.dp)
+                    HorizontalDivider(color = appColors.divider, thickness = 0.5.dp)
                     Spacer(modifier = Modifier.height(8.dp))
 
                     // Option 1: Share
@@ -1813,13 +1813,13 @@ fun MainMetrolistMinimalLibraryView(
                         Icon(
                             painter = painterResource(id = R.drawable.encore_icon_share_android_24),
                             contentDescription = "Share",
-                            tint = Color.White,
+                            tint = appColors.onBackground,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(18.dp))
                         Text(
                             text = "Share",
-                            color = Color.White,
+                            color = appColors.onBackground,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -1847,13 +1847,13 @@ fun MainMetrolistMinimalLibraryView(
                                 id = if (isDownloadsPinned) R.drawable.encore_icon_pin_active_24 else R.drawable.encore_icon_pin_24
                             ),
                             contentDescription = if (isDownloadsPinned) "Unpin playlist" else "Pin playlist",
-                            tint = Color.White,
+                            tint = appColors.onBackground,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(18.dp))
                         Text(
                             text = if (isDownloadsPinned) "Unpin playlist" else "Pin playlist",
-                            color = Color.White,
+                            color = appColors.onBackground,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -1873,13 +1873,13 @@ fun MainMetrolistMinimalLibraryView(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_delete),
                             contentDescription = "Delete all downloads",
-                            tint = Color.White,
+                            tint = appColors.onBackground,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(18.dp))
                         Text(
                             text = "Delete all downloads",
-                            color = Color.White,
+                            color = appColors.onBackground,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -1892,7 +1892,7 @@ fun MainMetrolistMinimalLibraryView(
         if (showLocalFilesMenu) {
             ModalBottomSheet(
                 onDismissRequest = { showLocalFilesMenu = false },
-                containerColor = SpotifyDarkGrey,
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
                 scrimColor = Color.Black.copy(alpha = 0.5f),
                 contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
                 dragHandle = {
@@ -1935,7 +1935,7 @@ fun MainMetrolistMinimalLibraryView(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Local files",
-                                color = Color.White,
+                                color = appColors.onBackground,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -1944,7 +1944,7 @@ fun MainMetrolistMinimalLibraryView(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "Playlist • ${deviceSongs.size} tracks",
-                                color = SpotifyTextSubdued,
+                                color = appColors.onSurfaceVariant,
                                 fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1953,7 +1953,7 @@ fun MainMetrolistMinimalLibraryView(
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider(color = SpotifyBorderGrey, thickness = 0.5.dp)
+                    HorizontalDivider(color = appColors.divider, thickness = 0.5.dp)
                     Spacer(modifier = Modifier.height(8.dp))
 
                     // Option 1: Share
@@ -1975,13 +1975,13 @@ fun MainMetrolistMinimalLibraryView(
                         Icon(
                             painter = painterResource(id = R.drawable.encore_icon_share_android_24),
                             contentDescription = "Share",
-                            tint = Color.White,
+                            tint = appColors.onBackground,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(18.dp))
                         Text(
                             text = "Share",
-                            color = Color.White,
+                            color = appColors.onBackground,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -2009,13 +2009,13 @@ fun MainMetrolistMinimalLibraryView(
                                 id = if (isDeviceMediaPinned) R.drawable.encore_icon_pin_active_24 else R.drawable.encore_icon_pin_24
                             ),
                             contentDescription = if (isDeviceMediaPinned) "Unpin playlist" else "Pin playlist",
-                            tint = Color.White,
+                            tint = appColors.onBackground,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(18.dp))
                         Text(
                             text = if (isDeviceMediaPinned) "Unpin playlist" else "Pin playlist",
-                            color = Color.White,
+                            color = appColors.onBackground,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -2121,9 +2121,9 @@ fun MainMetrolistMinimalLibraryView(
             val pl = playlistToDelete!!
             AlertDialog(
                 onDismissRequest = { playlistToDelete = null },
-                containerColor = SpotifyDarkGrey,
-                title = { Text("Delete Playlist", color = Color.White, fontWeight = FontWeight.Bold) },
-                text = { Text("Are you sure you want to delete '${pl.name}'? This action cannot be undone.", color = SpotifyTextSubdued) },
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
+                title = { Text("Delete Playlist", color = appColors.onBackground, fontWeight = FontWeight.Bold) },
+                text = { Text("Are you sure you want to delete '${pl.name}'? This action cannot be undone.", color = appColors.onSurfaceVariant) },
                 confirmButton = {
                     Button(
                         onClick = {
@@ -2140,7 +2140,7 @@ fun MainMetrolistMinimalLibraryView(
                         onClick = { playlistToDelete = null },
                         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
                     ) {
-                        Text("Cancel", color = SpotifyTextSubdued)
+                        Text("Cancel", color = appColors.onSurfaceVariant)
                     }
                 }
             )
@@ -2292,7 +2292,7 @@ fun PlaylistsCategoryScreen(
             }
             ModalBottomSheet(
                 onDismissRequest = { selectedPlaylistForMenu = null },
-                containerColor = if (appColors.isLight) appColors.surfaceLowest else BackgroundBlack,
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
                 scrimColor = Color.Black.copy(alpha = 0.5f),
                 contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
                 dragHandle = {
@@ -2434,7 +2434,7 @@ fun PlaylistsCategoryScreen(
             val pl = playlistToDelete!!
             AlertDialog(
                 onDismissRequest = { playlistToDelete = null },
-                containerColor = if (appColors.isLight) appColors.surfaceLowest else BackgroundBlack,
+                containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
                 title = { Text("Delete Playlist", color = TextPrimary, fontWeight = FontWeight.Bold) },
                 text = { Text("Are you sure you want to delete '${pl.name}'? This action cannot be undone.", color = TextSecondary) },
                 confirmButton = {

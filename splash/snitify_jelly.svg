@@ -1,0 +1,290 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 512 512"
+     width="1024"
+     height="1024"
+     fill="none"
+     role="img"
+     aria-label="Snitify Jelly Logo">
+  <title>Snitify Jelly Logo</title>
+
+  <defs>
+    <!-- Continuous Plump Squircle Silhouette (Centered at 256, 240; 416x416) -->
+    <path id="jelly-squircle"
+          d="M 256,32
+             C 392,32 464,104 464,240
+             C 464,376 392,448 256,448
+             C 120,448 48,376 48,240
+             C 48,104 120,32 256,32 Z" />
+
+    <clipPath id="clip-squircle">
+      <use href="#jelly-squircle" />
+    </clipPath>
+
+    <!-- Snitify Signature Split-Flag Musical Note Paths (Pillowy Jelly-Softened Geometry, optically centered) -->
+    <!-- Top sweeping flag piece -->
+    <path id="snitify-flag"
+          d="M 248,184
+             C 248,161 251,148 266,141
+             L 330,115
+             C 343,110 353,118 353,132
+             L 353,142
+             C 353,153 346,162 334,166
+             L 281,187
+             C 268,193 260,202 254,212
+             C 250,218 248,214 248,206
+             Z" />
+
+    <!-- Bottom diagonal-beveled stem + plump circular notehead -->
+    <path id="snitify-stem-head"
+          d="M 248,242
+             C 248,230 254,219 265,211
+             L 279,201
+             C 285,197 290,200 290,208
+             L 290,324
+             C 290,362 262,387 227,387
+             C 192,387 166,362 166,329
+             C 166,296 192,272 227,272
+             C 236,272 243,274 248,277
+             Z" />
+
+    <clipPath id="clip-flag">
+      <use href="#snitify-flag" />
+    </clipPath>
+
+    <clipPath id="clip-stem-head">
+      <use href="#snitify-stem-head" />
+    </clipPath>
+
+    <!-- =======================================================================
+         JELLY BODY GRADIENTS (Lush Fresh Meadow & Snitify Emerald)
+         ======================================================================= -->
+    <!-- Primary translucent emerald jelly body -->
+    <radialGradient id="jelly-body-grad" cx="34%" cy="22%" r="86%" fx="28%" fy="18%">
+      <stop offset="0%" stop-color="#9BE368" />
+      <stop offset="28%" stop-color="#38DA77" />
+      <stop offset="64%" stop-color="#12C566" />
+      <stop offset="100%" stop-color="#098A46" />
+    </radialGradient>
+
+    <!-- Deep translucent edge thickness shading -->
+    <radialGradient id="jelly-rim-depth" cx="50%" cy="46%" r="54%">
+      <stop offset="68%" stop-color="#0A8A45" stop-opacity="0" />
+      <stop offset="90%" stop-color="#066934" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#055429" stop-opacity="0.58" />
+    </radialGradient>
+
+    <!-- Subsurface scattering caustic bounce glow at the lower belly -->
+    <radialGradient id="jelly-subsurface" cx="50%" cy="94%" r="52%" fx="50%" fy="98%">
+      <stop offset="0%" stop-color="#D7FFA8" stop-opacity="0.92" />
+      <stop offset="38%" stop-color="#8ED462" stop-opacity="0.55" />
+      <stop offset="72%" stop-color="#2EE57D" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#12C566" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Top soft translucent dome sheen -->
+    <linearGradient id="jelly-top-dome" x1="0.2" y1="0" x2="0.6" y2="0.65">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.68" />
+      <stop offset="42%" stop-color="#F5F1E4" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- Outer glass-jelly meniscus highlight stroke -->
+    <linearGradient id="jelly-edge-sheen" x1="0.1" y1="0.05" x2="0.9" y2="0.95">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9" />
+      <stop offset="30%" stop-color="#E8FFE8" stop-opacity="0.35" />
+      <stop offset="68%" stop-color="#076A34" stop-opacity="0.15" />
+      <stop offset="100%" stop-color="#B8F78A" stop-opacity="0.72" />
+    </linearGradient>
+
+    <!-- Wet specular crescent reflection gradient -->
+    <linearGradient id="gloss-ribbon-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.94" />
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.62" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.08" />
+    </linearGradient>
+
+    <!-- Tinted translucent ground caustic shadow -->
+    <radialGradient id="caustic-ground" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#12C566" stop-opacity="0.46" />
+      <stop offset="55%" stop-color="#8ED462" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#12C566" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- =======================================================================
+         MILK-JELLY MUSICAL NOTE GRADIENTS
+         ======================================================================= -->
+    <linearGradient id="note-milk-grad" x1="0.2" y1="0.05" x2="0.82" y2="0.98">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="52%" stop-color="#F7F4EA" />
+      <stop offset="84%" stop-color="#E3F9EB" />
+      <stop offset="100%" stop-color="#C8F2D7" />
+    </linearGradient>
+
+    <radialGradient id="note-head-grad" cx="35%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="55%" stop-color="#F5F1E4" />
+      <stop offset="86%" stop-color="#DAF6E3" />
+      <stop offset="100%" stop-color="#AEEBC5" />
+    </radialGradient>
+
+    <linearGradient id="note-rim-grad" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95" />
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#7EE5A6" stop-opacity="0.55" />
+    </linearGradient>
+
+    <radialGradient id="bubble-grad" cx="34%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72" />
+      <stop offset="55%" stop-color="#C6FFD5" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#0C9B4E" stop-opacity="0.18" />
+    </radialGradient>
+
+    <!-- =======================================================================
+         SOFT BLUR & DEPTH FILTERS
+         ======================================================================= -->
+    <filter id="blur-caustic" x="-30%" y="-60%" width="160%" height="220%">
+      <feGaussianBlur stdDeviation="11" />
+    </filter>
+
+    <filter id="blur-soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" />
+    </filter>
+
+    <filter id="blur-medium" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="5" />
+    </filter>
+
+    <filter id="blur-gloss" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2.4" />
+    </filter>
+
+    <filter id="note-jelly-shadow" x="-30%" y="-30%" width="170%" height="170%">
+      <feDropShadow dx="4" dy="14" stdDeviation="12" flood-color="#055C2D" flood-opacity="0.38" />
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#077038" flood-opacity="0.28" />
+    </filter>
+  </defs>
+
+  <!-- =========================================================================
+       1. TINTED TRANSLUCENT CAUSTIC GROUND SHADOW
+       ========================================================================= -->
+  <ellipse cx="256" cy="454" rx="158" ry="18" fill="url(#caustic-ground)" filter="url(#blur-caustic)" />
+  <ellipse cx="256" cy="448" rx="118" ry="10" fill="#075B2E" opacity="0.18" filter="url(#blur-soft)" />
+
+  <!-- =========================================================================
+       2. PLUMP TRANSLUCENT EMERALD JELLY CUSHION BODY
+       ========================================================================= -->
+  <!-- Base translucent emerald fill -->
+  <use href="#jelly-squircle" fill="url(#jelly-body-grad)" />
+
+  <!-- Clipped interior lighting, subsurface glow, rim thickness & bubbles -->
+  <g clip-path="url(#clip-squircle)">
+    <!-- Soft dome pillow light on upper area -->
+    <ellipse cx="222" cy="136" rx="196" ry="130" fill="url(#jelly-top-dome)" filter="url(#blur-soft)" />
+
+    <!-- Deep gelatin wall thickness around outer edges -->
+    <use href="#jelly-squircle" fill="url(#jelly-rim-depth)" />
+
+    <!-- Subsurface scattering caustic bounce along the bottom belly -->
+    <ellipse cx="256" cy="426" rx="174" ry="72" fill="url(#jelly-subsurface)" filter="url(#blur-soft)" />
+    <path d="M 118,426 C 166,448 346,448 394,426"
+          stroke="#DCFFB8" stroke-width="14" stroke-linecap="round" opacity="0.62" filter="url(#blur-medium)" />
+
+    <!-- Subtle warm upper-right aqua-mint rim tint -->
+    <path d="M 358,54 C 414,78 446,134 450,200"
+          stroke="#9CF7C4" stroke-width="12" stroke-linecap="round" opacity="0.36" filter="url(#blur-medium)" />
+
+    <!-- Delicate suspended micro-bubbles inside the translucent jelly -->
+    <g opacity="0.88">
+      <!-- Top-left bubble pair -->
+      <circle cx="116" cy="180" r="10.5" fill="url(#bubble-grad)" stroke="#FFFFFF" stroke-opacity="0.38" stroke-width="1.2" />
+      <circle cx="112.5" cy="176.5" r="3" fill="#FFFFFF" opacity="0.88" />
+
+      <circle cx="140" cy="206" r="5.5" fill="url(#bubble-grad)" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1" />
+      <circle cx="138.2" cy="204.2" r="1.7" fill="#FFFFFF" opacity="0.85" />
+
+      <!-- Bottom-right floating bubbles -->
+      <circle cx="384" cy="340" r="12" fill="url(#bubble-grad)" stroke="#FFFFFF" stroke-opacity="0.36" stroke-width="1.3" />
+      <circle cx="380" cy="336" r="3.4" fill="#FFFFFF" opacity="0.86" />
+
+      <circle cx="360" cy="372" r="6.5" fill="url(#bubble-grad)" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1" />
+      <circle cx="358" cy="370" r="2" fill="#FFFFFF" opacity="0.84" />
+
+      <!-- Upper-right micro bubble -->
+      <circle cx="394" cy="212" r="7" fill="url(#bubble-grad)" stroke="#FFFFFF" stroke-opacity="0.34" stroke-width="1" />
+      <circle cx="391.8" cy="209.8" r="2.1" fill="#FFFFFF" opacity="0.82" />
+    </g>
+
+    <!-- =======================================================================
+         3. EMBEDDED MILK-JELLY SNITIFY MUSICAL NOTE MARK
+         ======================================================================= -->
+    <!-- Soft emerald depth shadow cast behind the floating note -->
+    <g filter="url(#note-jelly-shadow)">
+      <use href="#snitify-flag" fill="url(#note-milk-grad)" />
+      <use href="#snitify-stem-head" fill="url(#note-head-grad)" />
+    </g>
+
+    <!-- Plump Inner 3D Jelly Volume & Mint Bounce Light on the Top Flag -->
+    <g clip-path="url(#clip-flag)">
+      <!-- Subtle lower-edge emerald reflection inside the white milk-jelly -->
+      <path d="M 246,214 C 270,192 310,176 356,160"
+            stroke="#73E3A2" stroke-width="10" stroke-linecap="round" opacity="0.58" filter="url(#blur-medium)" />
+      <!-- Crisp liquid gloss ribbon along upper spine of flag -->
+      <path d="M 262,150 L 330,124"
+            stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" opacity="0.92" filter="url(#blur-gloss)" />
+      <circle cx="342" cy="130" r="4" fill="#FFFFFF" opacity="0.85" />
+    </g>
+
+    <!-- Plump Inner 3D Jelly Volume & Gloss on the Stem + Notehead -->
+    <g clip-path="url(#clip-stem-head)">
+      <!-- Emerald bounce reflection along lower rounded belly of notehead -->
+      <path d="M 176,354 C 198,386 258,386 282,354"
+            stroke="#73E3A2" stroke-width="12" stroke-linecap="round" opacity="0.62" filter="url(#blur-medium)" />
+      <!-- Soft inner depth shadow along right wall of stem -->
+      <path d="M 288,206 L 288,340"
+            stroke="#9ADBB3" stroke-width="9" stroke-linecap="round" opacity="0.45" filter="url(#blur-medium)" />
+      <!-- Glossy gel highlight streak along left stem edge -->
+      <path d="M 257,233 L 257,286"
+            stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" opacity="0.88" filter="url(#blur-gloss)" />
+      <!-- Juicy curved crescent specular highlight on the plump notehead -->
+      <path d="M 186,322 C 188,298 206,284 230,284"
+            stroke="#FFFFFF" stroke-width="10.5" stroke-linecap="round" opacity="0.95" filter="url(#blur-gloss)" />
+      <!-- Cute round dew-dot highlight -->
+      <circle cx="184" cy="338" r="4.5" fill="#FFFFFF" opacity="0.88" />
+    </g>
+
+    <!-- Delicate bright meniscus outline hugging both note pieces -->
+    <use href="#snitify-flag" stroke="url(#note-rim-grad)" stroke-width="2.2" stroke-linejoin="round" />
+    <use href="#snitify-stem-head" stroke="url(#note-rim-grad)" stroke-width="2.2" stroke-linejoin="round" />
+
+    <!-- =======================================================================
+         4. WET LIQUID-GLOSS SURFACE SPECULAR HIGHLIGHTS (THE JELLY GLAZE!)
+         ======================================================================= -->
+    <!-- Primary curved high-gloss reflection hugging upper-left squircle shoulder -->
+    <path d="M 92,156
+             C 104,98 148,64 218,56
+             C 228,55 232,68 221,73
+             C 164,84 126,114 112,162
+             C 108,174 90,170 92,156 Z"
+          fill="url(#gloss-ribbon-grad)" filter="url(#blur-gloss)" />
+
+    <!-- Sharp inner core gleam inside the top-left gloss ribbon -->
+    <path d="M 103,150 C 115,102 152,73 208,65"
+          stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" opacity="0.92" />
+
+    <!-- Secondary playful jelly dew-dot right beside the gloss arc -->
+    <ellipse cx="248" cy="63" rx="11" ry="6.5" transform="rotate(-4 248 63)"
+             fill="#FFFFFF" opacity="0.84" filter="url(#blur-gloss)" />
+
+    <!-- Lower-right subtle liquid back-rim shine -->
+    <path d="M 410,350 C 392,388 358,412 316,422"
+          stroke="#E5FFCC" stroke-width="7.5" stroke-linecap="round" opacity="0.64" filter="url(#blur-gloss)" />
+    <circle cx="420" cy="328" r="4.8" fill="#E5FFCC" opacity="0.72" />
+
+    <!-- Soft inner border stroke catching top-left light -->
+    <use href="#jelly-squircle"
+         stroke="url(#jelly-edge-sheen)"
+         stroke-width="6"
+         opacity="0.78" />
+  </g>
+</svg>

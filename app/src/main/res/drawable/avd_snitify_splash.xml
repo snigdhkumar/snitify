@@ -1,0 +1,635 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Snitify Android 12+ SystemUI Splash Screen AVD
+  File: res/drawable/avd_snitify_splash.xml
+  Duration: 940ms | Canvas: 288dp x 288dp | Safe Zone: 160dp | 0 SVG Filters
+-->
+<animated-vector
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+
+  <aapt:attr name="android:drawable">
+    <vector
+        android:width="288dp"
+        android:height="288dp"
+        android:viewportWidth="288"
+        android:viewportHeight="288">
+
+      <group android:name="assembly_root" android:pivotX="144" android:pivotY="144">
+        <!-- 12 Scattered Jelly Droplets (Wave 1 starts visible at Frame 0 for instant launch) -->
+        <group android:name="drop_c1" android:translateX="74" android:translateY="74" android:rotation="45.0">
+          <path android:name="drop_c1_body" android:fillAlpha="1"
+                android:pathData="M -14,0 A 14,14 0 1,0 14,0 A 14,14 0 1,0 -14,0 Z">
+            <aapt:attr name="android:fillColor">
+              <gradient android:type="radial" android:centerX="-4.5" android:centerY="-6.7" android:gradientRadius="20.7">
+                <item android:color="#FF9CE66B" android:offset="0.0"/>
+                <item android:color="#FF35D876" android:offset="0.34"/>
+                <item android:color="#FF12C566" android:offset="0.72"/>
+                <item android:color="#FF098A46" android:offset="1.0"/>
+              </gradient>
+            </aapt:attr>
+          </path>
+          <path android:name="drop_c1_gloss" android:fillColor="#FFFFFFFF" android:fillAlpha="0.85"
+                android:pathData="M -8.12,-4.48 A 3.92,2.24 0 1,0 -0.28,-4.48 A 3.92,2.24 0 1,0 -8.12,-4.48 Z"/>
+        </group>
+        <group android:name="drop_c2" android:translateX="214" android:translateY="74" android:rotation="135.0">
+          <path android:name="drop_c2_body" android:fillAlpha="1"
+                android:pathData="M -13,0 A 13,13 0 1,0 13,0 A 13,13 0 1,0 -13,0 Z">
+            <aapt:attr name="android:fillColor">
+              <gradient android:type="radial" android:centerX="-4.2" android:centerY="-6.2" android:gradientRadius="19.2">
+                <item android:color="#FF7EE274" android:offset="0.0"/>
+                <item android:color="#FF1AC869" android:offset="0.44"/>
+                <item android:color="#FF0E9E51" android:offset="0.82"/>
+                <item android:color="#FF087B3E" android:offset="1.0"/>
+              </gradient>
+            </aapt:attr>
+          </path>
+          <path android:name="drop_c2_gloss" android:fillColor="#FFFFFFFF" android:fillAlpha="0.85"
+                android:pathData="M -7.54,-4.16 A 3.64,2.08 0 1,0 -0.26,-4.16 A 3.64,2.08 0 1,0 -7.54,-4.16 Z"/>
+        </group>
+        <group android:name="drop_c3" android:translateX="74" android:translateY="214" android:rotation="-45.0">
+          <path android:name="drop_c3_body" android:fillAlpha="1"
+                android:pathData="M -13,0 A 13,13 0 1,0 13,0 A 13,13 0 1,0 -13,0 Z">
+            <aapt:attr name="android:fillColor">
+              <gradient android:type="radial" android:centerX="-4.2" android:centerY="-6.2" android:gradientRadius="19.2">
+                <item android:color="#FF7EE274" android:offset="0.0"/>
+                <item android:color="#FF1AC869" android:offset="0.44"/>
+                <item android:color="#FF0E9E51" android:offset="0.82"/>
+                <item android:color="#FF087B3E" android:offset="1.0"/>
+              </gradient>
+            </aapt:attr>
+          </path>
+          <path android:name="drop_c3_gloss" android:fillColor="#FFFFFFFF" android:fillAlpha="0.85"
+                android:pathData="M -7.54,-4.16 A 3.64,2.08 0 1,0 -0.26,-4.16 A 3.64,2.08 0 1,0 -7.54,-4.16 Z"/>
+        </group>
+        <group android:name="drop_c4" android:translateX="214" android:translateY="214" android:rotation="-135.0">
+          <path android:name="drop_c4_body" android:fillAlpha="1"
+                android:pathData="M -14,0 A 14,14 0 1,0 14,0 A 14,14 0 1,0 -14,0 Z">
+            <aapt:attr name="android:fillColor">
+              <gradient android:type="radial" android:centerX="-4.5" android:centerY="-6.7" android:gradientRadius="20.7">
+                <item android:color="#FF9CE66B" android:offset="0.0"/>
+                <item android:color="#FF35D876" android:offset="0.34"/>
+                <item android:color="#FF12C566" android:offset="0.72"/>
+                <item android:color="#FF098A46" android:offset="1.0"/>
+              </gradient>
+            </aapt:attr>
+          </path>
+          <path android:name="drop_c4_gloss" android:fillColor="#FFFFFFFF" android:fillAlpha="0.85"
+                android:pathData="M -8.12,-4.48 A 3.92,2.24 0 1,0 -0.28,-4.48 A 3.92,2.24 0 1,0 -8.12,-4.48 Z"/>
+        </group>
+        <group android:name="drop_n" android:translateX="144" android:translateY="44" android:rotation="90.0">
+          <path android:name="drop_n_body" android:fillAlpha="1"
+                android:pathData="M -11,0 A 11,11 0 1,0 11,0 A 11,11 0 1,0 -11,0 Z">
+            <aapt:attr name="android:fillColor">
+              <gradient android:type="radial" android:centerX="-3.5" android:centerY="-5.3" android:gradientRadius="16.3">
+                <item android:color="#FF9CE66B" android:offset="0.0"/>
+                <item android:color="#FF35D876" android:offset="0.34"/>
+                <item android:color="#FF12C566" android:offset="0.72"/>
+                <item android:color="#FF098A46" android:offset="1.0"/>
+              </gradient>
+            </aapt:attr>
+          </path>
+          <path android:name="drop_n_gloss" android:fillColor="#FFFFFFFF" android:fillAlpha="0.85"
+                android:pathData="M -6.38,-3.52 A 3.08,1.76 0 1,0 -0.22,-3.52 A 3.08,1.76 0 1,0 -6.38,-3.52 Z"/>
+        </group>
+        <group android:name="drop_s" android:translateX="144" android:translateY="244" android:rotation="-90.0">
+          <path android:name="drop_s_body" android:fillAlpha="1"
+                android:pathData="M -11,0 A 11,11 0 1,0 11,0 A 11,11 0 1,0 -11,0 Z">
+            <aapt:attr name="android:fillColor">
+              <gradient android:type="radial" android:centerX="-3.5" android:centerY="-5.3" android:gradientRadius="16.3">
+                <item android:color="#FF7EE274" android:offset="0.0"/>
+                <item android:color="#FF1AC869" android:offset="0.44"/>
+                <item android:color="#FF0E9E51" android:offset="0.82"/>
+                <item android:color="#FF087B3E" android:offset="1.0"/>
+              </gradient>
+            </aapt:attr>
+          </path>
+          <path android:name="drop_s_gloss" android:fillColor="#FFFFFFFF" android:fillAlpha="0.85"
+                android:pathData="M -6.38,-3.52 A 3.08,1.76 0 1,0 -0.22,-3.52 A 3.08,1.76 0 1,0 -6.38,-3.52 Z"/>
+        </group>
+        <group android:name="drop_w" android:translateX="44" android:translateY="144" android:rotation="0.0">
+          <path android:name="drop_w_body" android:fillAlpha="1"
+                android:pathData="M -11,0 A 11,11 0 1,0 11,0 A 11,11 0 1,0 -11,0 Z">
+            <aapt:attr name="android:fillColor">
+              <gradient android:type="radial" android:centerX="-3.5" android:centerY="-5.3" android:gradientRadius="16.3">
+                <item android:color="#FF9CE66B" android:offset="0.0"/>
+                <item android:color="#FF35D876" android:offset="0.34"/>
+                <item android:color="#FF12C566" android:offset="0.72"/>
+                <item android:color="#FF098A46" android:offset="1.0"/>
+              </gradient>
+            </aapt:attr>
+          </path>
+          <path android:name="drop_w_gloss" android:fillColor="#FFFFFFFF" android:fillAlpha="0.85"
+                android:pathData="M -6.38,-3.52 A 3.08,1.76 0 1,0 -0.22,-3.52 A 3.08,1.76 0 1,0 -6.38,-3.52 Z"/>
+        </group>
+        <group android:name="drop_e" android:translateX="244" android:translateY="144" android:rotation="180.0">
+          <path android:name="drop_e_body" android:fillAlpha="1"
+                android:pathData="M -11,0 A 11,11 0 1,0 11,0 A 11,11 0 1,0 -11,0 Z">
+            <aapt:attr name="android:fillColor">
+              <gradient android:type="radial" android:centerX="-3.5" android:centerY="-5.3" android:gradientRadius="16.3">
+                <item android:color="#FF7EE274" android:offset="0.0"/>
+                <item android:color="#FF1AC869" android:offset="0.44"/>
+                <item android:color="#FF0E9E51" android:offset="0.82"/>
+                <item android:color="#FF087B3E" android:offset="1.0"/>
+              </gradient>
+            </aapt:attr>
+          </path>
+          <path android:name="drop_e_gloss" android:fillColor="#FFFFFFFF" android:fillAlpha="0.85"
+                android:pathData="M -6.38,-3.52 A 3.08,1.76 0 1,0 -0.22,-3.52 A 3.08,1.76 0 1,0 -6.38,-3.52 Z"/>
+        </group>
+        <group android:name="drop_s1" android:translateX="98" android:translateY="48" android:rotation="66.3">
+          <path android:name="drop_s1_body" android:fillAlpha="0"
+                android:pathData="M -7.5,0 A 7.5,7.5 0 1,0 7.5,0 A 7.5,7.5 0 1,0 -7.5,0 Z">
+            <aapt:attr name="android:fillColor">
+              <gradient android:type="radial" android:centerX="-2.4" android:centerY="-3.6" android:gradientRadius="11.1">
+                <item android:color="#FF9CE66B" android:offset="0.0"/>
+                <item android:color="#FF35D876" android:offset="0.34"/>
+                <item android:color="#FF12C566" android:offset="0.72"/>
+                <item android:color="#FF098A46" android:offset="1.0"/>
+              </gradient>
+            </aapt:attr>
+          </path>
+          <path android:name="drop_s1_gloss" android:fillColor="#FFFFFFFF" android:fillAlpha="0"
+                android:pathData="M -4.35,-2.40 A 2.10,1.20 0 1,0 -0.15,-2.40 A 2.10,1.20 0 1,0 -4.35,-2.40 Z"/>
+        </group>
+        <group android:name="drop_s2" android:translateX="192" android:translateY="238" android:rotation="-115.4">
+          <path android:name="drop_s2_body" android:fillAlpha="0"
+                android:pathData="M -7.5,0 A 7.5,7.5 0 1,0 7.5,0 A 7.5,7.5 0 1,0 -7.5,0 Z">
+            <aapt:attr name="android:fillColor">
+              <gradient android:type="radial" android:centerX="-2.4" android:centerY="-3.6" android:gradientRadius="11.1">
+                <item android:color="#FF7EE274" android:offset="0.0"/>
+                <item android:color="#FF1AC869" android:offset="0.44"/>
+                <item android:color="#FF0E9E51" android:offset="0.82"/>
+                <item android:color="#FF087B3E" android:offset="1.0"/>
+              </gradient>
+            </aapt:attr>
+          </path>
+          <path android:name="drop_s2_gloss" android:fillColor="#FFFFFFFF" android:fillAlpha="0"
+                android:pathData="M -4.35,-2.40 A 2.10,1.20 0 1,0 -0.15,-2.40 A 2.10,1.20 0 1,0 -4.35,-2.40 Z"/>
+        </group>
+        <group android:name="drop_m1" android:translateX="102" android:translateY="232" android:rotation="-64.8">
+          <path android:name="drop_m1_body" android:fillAlpha="0"
+                android:pathData="M -8.5,0 A 8.5,8.5 0 1,0 8.5,0 A 8.5,8.5 0 1,0 -8.5,0 Z">
+            <aapt:attr name="android:fillColor">
+              <gradient android:type="radial" android:centerX="-2.7" android:centerY="-4.1" android:gradientRadius="12.6">
+                <item android:color="#FFFFFFFF" android:offset="0.0"/>
+                <item android:color="#FFF4FBF5" android:offset="0.56"/>
+                <item android:color="#FFAEEBC5" android:offset="1.0"/>
+              </gradient>
+            </aapt:attr>
+          </path>
+          <path android:name="drop_m1_gloss" android:fillColor="#FFFFFFFF" android:fillAlpha="0"
+                android:pathData="M -4.93,-2.72 A 2.38,1.36 0 1,0 -0.17,-2.72 A 2.38,1.36 0 1,0 -4.93,-2.72 Z"/>
+        </group>
+        <group android:name="drop_m2" android:translateX="194" android:translateY="58" android:rotation="122.3">
+          <path android:name="drop_m2_body" android:fillAlpha="0"
+                android:pathData="M -8,0 A 8,8 0 1,0 8,0 A 8,8 0 1,0 -8,0 Z">
+            <aapt:attr name="android:fillColor">
+              <gradient android:type="radial" android:centerX="-2.6" android:centerY="-3.8" android:gradientRadius="11.8">
+                <item android:color="#FFFFFFFF" android:offset="0.0"/>
+                <item android:color="#FFF4FBF5" android:offset="0.56"/>
+                <item android:color="#FFAEEBC5" android:offset="1.0"/>
+              </gradient>
+            </aapt:attr>
+          </path>
+          <path android:name="drop_m2_gloss" android:fillColor="#FFFFFFFF" android:fillAlpha="0"
+                android:pathData="M -4.64,-2.56 A 2.24,1.28 0 1,0 -0.16,-2.56 A 2.24,1.28 0 1,0 -4.64,-2.56 Z"/>
+        </group>
+
+        <!-- Morphing Squircle Mold -->
+        <group android:name="squircle_mold_g" android:pivotX="144" android:pivotY="144" android:scaleX="0.24" android:scaleY="0.24">
+          <path android:name="squircle_mold_path" android:fillAlpha="0" android:pathData="M 144.00,104.00 C 174.00,84.00 204.00,114.00 184.00,144.00 C 204.00,174.00 174.00,204.00 144.00,184.00 C 114.00,204.00 84.00,174.00 104.00,144.00 C 84.00,114.00 114.00,84.00 144.00,104.00 Z">
+            <aapt:attr name="android:fillColor">
+              <gradient android:type="radial" android:centerX="122" android:centerY="106" android:gradientRadius="116">
+                <item android:color="#FF9BE368" android:offset="0.0"/>
+                <item android:color="#FF38DA77" android:offset="0.28"/>
+                <item android:color="#FF12C566" android:offset="0.64"/>
+                <item android:color="#FF098A46" android:offset="1.0"/>
+              </gradient>
+            </aapt:attr>
+          </path>
+        </group>
+
+        <!-- Glossy Specular Arcs (trimPathEnd) -->
+        <path android:name="spec_tl_core" android:strokeColor="#F0FFFFFF" android:strokeWidth="3.0"
+              android:strokeLineCap="round" android:trimPathEnd="0"
+              android:pathData="M 93,116 C 98.5,98 111.5,87 130,84.2"/>
+        <path android:name="spec_br_core" android:strokeColor="#C2EFFFF6" android:strokeWidth="1.7"
+              android:strokeLineCap="round" android:trimPathEnd="0"
+              android:pathData="M 165,203 C 180,199.5 192,190 198.5,176"/>
+
+        <!-- Two-Piece Musical Note (Lower Body + Upper Flag) -->
+        <group android:name="note_lower_g" android:pivotX="136" android:pivotY="162" android:translateY="5" android:scaleX="0.76" android:scaleY="0.76">
+          <path android:name="note_lower_main" android:fillAlpha="0"
+                android:pathData="M 142.0,151.0 L 142.0,140.2 C 142.0,137.3 143.2,134.8 145.5,133.1 L 152.2,128.2 C 153.9,126.9 156.2,128.2 156.2,130.3 L 156.2,165.6 C 156.2,178.9 146.2,188.6 134.1,188.6 C 122.0,188.6 113.0,179.6 113.0,168.2 C 113.0,156.8 122.0,148.0 133.5,148.0 C 136.8,148.0 139.6,149.1 142.0,151.0 Z">
+            <aapt:attr name="android:fillColor">
+              <gradient android:type="linear" android:startX="118" android:startY="128" android:endX="156" android:endY="188">
+                <item android:color="#FFFFFFFF" android:offset="0.0"/>
+                <item android:color="#FFF7FCF8" android:offset="0.52"/>
+                <item android:color="#FFCFF5DF" android:offset="1.0"/>
+              </gradient>
+            </aapt:attr>
+          </path>
+        </group>
+
+        <group android:name="note_upper_g" android:pivotX="158" android:pivotY="116" android:translateX="3.5" android:translateY="5" android:scaleX="0.76" android:scaleY="0.76">
+          <path android:name="note_upper_main" android:fillAlpha="0"
+                android:pathData="M 142.0,130.2 L 142.0,119.9 C 142.0,114.3 145.5,109.2 150.7,107.2 L 167.8,100.4 C 172.4,98.6 177.2,102.0 177.2,107.0 L 177.2,111.1 C 177.2,115.0 174.8,118.6 171.0,120.0 L 152.6,127.0 C 149.5,128.1 146.8,130.0 144.6,132.1 C 143.3,133.3 142.0,132.2 142.0,130.2 Z">
+            <aapt:attr name="android:fillColor">
+              <gradient android:type="linear" android:startX="142" android:startY="100" android:endX="177" android:endY="132">
+                <item android:color="#FFFFFFFF" android:offset="0.0"/>
+                <item android:color="#FFF7FCF8" android:offset="0.52"/>
+                <item android:color="#FFCFF5DF" android:offset="1.0"/>
+              </gradient>
+            </aapt:attr>
+          </path>
+        </group>
+      </group>
+    </vector>
+  </aapt:attr>
+
+  <!-- 1. Droplet Flight & Merge Animators (Wave 1 starts visible) -->
+  <target android:name="drop_c1">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+        <objectAnimator android:propertyName="translateX" android:startOffset="0" android:duration="480" android:valueFrom="74" android:valueTo="120" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.22,0 0.16,1 1,1"/></aapt:attr>
+        </objectAnimator>
+        <objectAnimator android:propertyName="translateY" android:startOffset="0" android:duration="480" android:valueFrom="74" android:valueTo="120" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.62,0 0.32,1 1,1"/></aapt:attr>
+        </objectAnimator>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_c1_body">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="fillAlpha" android:startOffset="365" android:duration="115" android:valueFrom="1" android:valueTo="0" android:valueType="floatType"/>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_c1_gloss">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="fillAlpha" android:startOffset="340" android:duration="115" android:valueFrom="0.85" android:valueTo="0" android:valueType="floatType"/>
+    </aapt:attr>
+  </target>
+
+  <target android:name="drop_c2">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+        <objectAnimator android:propertyName="translateX" android:startOffset="20" android:duration="490" android:valueFrom="214" android:valueTo="168" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.62,0 0.32,1 1,1"/></aapt:attr>
+        </objectAnimator>
+        <objectAnimator android:propertyName="translateY" android:startOffset="20" android:duration="490" android:valueFrom="74" android:valueTo="120" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.22,0 0.16,1 1,1"/></aapt:attr>
+        </objectAnimator>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_c2_body">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="fillAlpha" android:startOffset="392" android:duration="118" android:valueFrom="1" android:valueTo="0" android:valueType="floatType"/>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_c2_gloss">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="fillAlpha" android:startOffset="365" android:duration="115" android:valueFrom="0.85" android:valueTo="0" android:valueType="floatType"/>
+    </aapt:attr>
+  </target>
+
+  <target android:name="drop_c3">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+        <objectAnimator android:propertyName="translateX" android:startOffset="20" android:duration="500" android:valueFrom="74" android:valueTo="120" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.62,0 0.32,1 1,1"/></aapt:attr>
+        </objectAnimator>
+        <objectAnimator android:propertyName="translateY" android:startOffset="20" android:duration="500" android:valueFrom="214" android:valueTo="168" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.22,0 0.16,1 1,1"/></aapt:attr>
+        </objectAnimator>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_c3_body">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="fillAlpha" android:startOffset="400" android:duration="120" android:valueFrom="1" android:valueTo="0" android:valueType="floatType"/>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_c3_gloss">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="fillAlpha" android:startOffset="370" android:duration="120" android:valueFrom="0.85" android:valueTo="0" android:valueType="floatType"/>
+    </aapt:attr>
+  </target>
+
+  <target android:name="drop_c4">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+        <objectAnimator android:propertyName="translateX" android:startOffset="40" android:duration="490" android:valueFrom="214" android:valueTo="168" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.22,0 0.16,1 1,1"/></aapt:attr>
+        </objectAnimator>
+        <objectAnimator android:propertyName="translateY" android:startOffset="40" android:duration="490" android:valueFrom="214" android:valueTo="168" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.62,0 0.32,1 1,1"/></aapt:attr>
+        </objectAnimator>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_c4_body">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="fillAlpha" android:startOffset="412" android:duration="118" android:valueFrom="1" android:valueTo="0" android:valueType="floatType"/>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_c4_gloss">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="fillAlpha" android:startOffset="385" android:duration="115" android:valueFrom="0.85" android:valueTo="0" android:valueType="floatType"/>
+    </aapt:attr>
+  </target>
+
+  <target android:name="drop_n">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+        <objectAnimator android:propertyName="translateX" android:startOffset="50" android:duration="470" android:valueFrom="144" android:valueTo="144" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.22,0 0.16,1 1,1"/></aapt:attr>
+        </objectAnimator>
+        <objectAnimator android:propertyName="translateY" android:startOffset="50" android:duration="470" android:valueFrom="44" android:valueTo="118" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.62,0 0.32,1 1,1"/></aapt:attr>
+        </objectAnimator>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_n_body">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="fillAlpha" android:startOffset="407" android:duration="113" android:valueFrom="1" android:valueTo="0" android:valueType="floatType"/>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_n_gloss">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="fillAlpha" android:startOffset="380" android:duration="110" android:valueFrom="0.85" android:valueTo="0" android:valueType="floatType"/>
+    </aapt:attr>
+  </target>
+
+  <target android:name="drop_s">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+        <objectAnimator android:propertyName="translateX" android:startOffset="60" android:duration="480" android:valueFrom="144" android:valueTo="144" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.62,0 0.32,1 1,1"/></aapt:attr>
+        </objectAnimator>
+        <objectAnimator android:propertyName="translateY" android:startOffset="60" android:duration="480" android:valueFrom="244" android:valueTo="170" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.22,0 0.16,1 1,1"/></aapt:attr>
+        </objectAnimator>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_s_body">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="fillAlpha" android:startOffset="425" android:duration="115" android:valueFrom="1" android:valueTo="0" android:valueType="floatType"/>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_s_gloss">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="fillAlpha" android:startOffset="395" android:duration="115" android:valueFrom="0.85" android:valueTo="0" android:valueType="floatType"/>
+    </aapt:attr>
+  </target>
+
+  <target android:name="drop_w">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+        <objectAnimator android:propertyName="translateX" android:startOffset="60" android:duration="470" android:valueFrom="44" android:valueTo="118" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.62,0 0.32,1 1,1"/></aapt:attr>
+        </objectAnimator>
+        <objectAnimator android:propertyName="translateY" android:startOffset="60" android:duration="470" android:valueFrom="144" android:valueTo="144" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.22,0 0.16,1 1,1"/></aapt:attr>
+        </objectAnimator>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_w_body">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="fillAlpha" android:startOffset="417" android:duration="113" android:valueFrom="1" android:valueTo="0" android:valueType="floatType"/>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_w_gloss">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="fillAlpha" android:startOffset="390" android:duration="110" android:valueFrom="0.85" android:valueTo="0" android:valueType="floatType"/>
+    </aapt:attr>
+  </target>
+
+  <target android:name="drop_e">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+        <objectAnimator android:propertyName="translateX" android:startOffset="70" android:duration="480" android:valueFrom="244" android:valueTo="170" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.22,0 0.16,1 1,1"/></aapt:attr>
+        </objectAnimator>
+        <objectAnimator android:propertyName="translateY" android:startOffset="70" android:duration="480" android:valueFrom="144" android:valueTo="144" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.62,0 0.32,1 1,1"/></aapt:attr>
+        </objectAnimator>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_e_body">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="fillAlpha" android:startOffset="435" android:duration="115" android:valueFrom="1" android:valueTo="0" android:valueType="floatType"/>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_e_gloss">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="fillAlpha" android:startOffset="405" android:duration="115" android:valueFrom="0.85" android:valueTo="0" android:valueType="floatType"/>
+    </aapt:attr>
+  </target>
+
+  <!-- Wave 2 stray & milk droplets -->
+  <target android:name="drop_s1">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+        <objectAnimator android:propertyName="translateX" android:startOffset="100" android:duration="460" android:valueFrom="98" android:valueTo="134" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.22,0 0.16,1 1,1"/></aapt:attr>
+        </objectAnimator>
+        <objectAnimator android:propertyName="translateY" android:startOffset="100" android:duration="460" android:valueFrom="48" android:valueTo="130" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.62,0 0.32,1 1,1"/></aapt:attr>
+        </objectAnimator>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_s1_body">
+    <aapt:attr name="android:animation">
+      <set android:ordering="sequentially">
+        <objectAnimator android:propertyName="fillAlpha" android:startOffset="100" android:duration="92" android:valueFrom="0" android:valueTo="1" android:valueType="floatType"/>
+        <objectAnimator android:propertyName="fillAlpha" android:startOffset="258" android:duration="110" android:valueFrom="1" android:valueTo="0" android:valueType="floatType"/>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_s1_gloss">
+    <aapt:attr name="android:animation">
+      <set android:ordering="sequentially">
+        <objectAnimator android:propertyName="fillAlpha" android:startOffset="100" android:duration="92" android:valueFrom="0" android:valueTo="0.85" android:valueType="floatType"/>
+        <objectAnimator android:propertyName="fillAlpha" android:startOffset="238" android:duration="110" android:valueFrom="0.85" android:valueTo="0" android:valueType="floatType"/>
+      </set>
+    </aapt:attr>
+  </target>
+
+  <target android:name="drop_s2">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+        <objectAnimator android:propertyName="translateX" android:startOffset="120" android:duration="460" android:valueFrom="192" android:valueTo="154" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.62,0 0.32,1 1,1"/></aapt:attr>
+        </objectAnimator>
+        <objectAnimator android:propertyName="translateY" android:startOffset="120" android:duration="460" android:valueFrom="238" android:valueTo="158" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.22,0 0.16,1 1,1"/></aapt:attr>
+        </objectAnimator>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_s2_body">
+    <aapt:attr name="android:animation">
+      <set android:ordering="sequentially">
+        <objectAnimator android:propertyName="fillAlpha" android:startOffset="120" android:duration="92" android:valueFrom="0" android:valueTo="1" android:valueType="floatType"/>
+        <objectAnimator android:propertyName="fillAlpha" android:startOffset="258" android:duration="110" android:valueFrom="1" android:valueTo="0" android:valueType="floatType"/>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_s2_gloss">
+    <aapt:attr name="android:animation">
+      <set android:ordering="sequentially">
+        <objectAnimator android:propertyName="fillAlpha" android:startOffset="120" android:duration="92" android:valueFrom="0" android:valueTo="0.85" android:valueType="floatType"/>
+        <objectAnimator android:propertyName="fillAlpha" android:startOffset="238" android:duration="110" android:valueFrom="0.85" android:valueTo="0" android:valueType="floatType"/>
+      </set>
+    </aapt:attr>
+  </target>
+
+  <target android:name="drop_m1">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+        <objectAnimator android:propertyName="translateX" android:startOffset="80" android:duration="480" android:valueFrom="102" android:valueTo="134" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.22,0 0.16,1 1,1"/></aapt:attr>
+        </objectAnimator>
+        <objectAnimator android:propertyName="translateY" android:startOffset="80" android:duration="480" android:valueFrom="232" android:valueTo="164" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.62,0 0.32,1 1,1"/></aapt:attr>
+        </objectAnimator>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_m1_body">
+    <aapt:attr name="android:animation">
+      <set android:ordering="sequentially">
+        <objectAnimator android:propertyName="fillAlpha" android:startOffset="80" android:duration="96" android:valueFrom="0" android:valueTo="1" android:valueType="floatType"/>
+        <objectAnimator android:propertyName="fillAlpha" android:startOffset="269" android:duration="115" android:valueFrom="1" android:valueTo="0" android:valueType="floatType"/>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_m1_gloss">
+    <aapt:attr name="android:animation">
+      <set android:ordering="sequentially">
+        <objectAnimator android:propertyName="fillAlpha" android:startOffset="80" android:duration="96" android:valueFrom="0" android:valueTo="0.85" android:valueType="floatType"/>
+        <objectAnimator android:propertyName="fillAlpha" android:startOffset="249" android:duration="115" android:valueFrom="0.85" android:valueTo="0" android:valueType="floatType"/>
+      </set>
+    </aapt:attr>
+  </target>
+
+  <target android:name="drop_m2">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+        <objectAnimator android:propertyName="translateX" android:startOffset="100" android:duration="480" android:valueFrom="194" android:valueTo="156" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.62,0 0.32,1 1,1"/></aapt:attr>
+        </objectAnimator>
+        <objectAnimator android:propertyName="translateY" android:startOffset="100" android:duration="480" android:valueFrom="58" android:valueTo="118" android:valueType="floatType">
+          <aapt:attr name="android:interpolator"><pathInterpolator android:pathData="M 0,0 C 0.22,0 0.16,1 1,1"/></aapt:attr>
+        </objectAnimator>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_m2_body">
+    <aapt:attr name="android:animation">
+      <set android:ordering="sequentially">
+        <objectAnimator android:propertyName="fillAlpha" android:startOffset="100" android:duration="96" android:valueFrom="0" android:valueTo="1" android:valueType="floatType"/>
+        <objectAnimator android:propertyName="fillAlpha" android:startOffset="269" android:duration="115" android:valueFrom="1" android:valueTo="0" android:valueType="floatType"/>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="drop_m2_gloss">
+    <aapt:attr name="android:animation">
+      <set android:ordering="sequentially">
+        <objectAnimator android:propertyName="fillAlpha" android:startOffset="100" android:duration="96" android:valueFrom="0" android:valueTo="0.85" android:valueType="floatType"/>
+        <objectAnimator android:propertyName="fillAlpha" android:startOffset="249" android:duration="115" android:valueFrom="0.85" android:valueTo="0" android:valueType="floatType"/>
+      </set>
+    </aapt:attr>
+  </target>
+
+  <!-- 2. Squircle Mold Scale & pathData Morph (260ms -> 620ms) -->
+  <target android:name="squircle_mold_g">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+        <objectAnimator android:propertyName="scaleX" android:startOffset="260" android:duration="360" android:valueFrom="0.24" android:valueTo="1.0" android:valueType="floatType" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+        <objectAnimator android:propertyName="scaleY" android:startOffset="260" android:duration="360" android:valueFrom="0.24" android:valueTo="1.0" android:valueType="floatType" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="squircle_mold_path">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+        <objectAnimator android:propertyName="fillAlpha" android:startOffset="260" android:duration="100" android:valueFrom="0" android:valueTo="1" android:valueType="floatType"/>
+        <objectAnimator android:propertyName="pathData" android:startOffset="260" android:duration="360" android:valueFrom="M 144.00,104.00 C 174.00,84.00 204.00,114.00 184.00,144.00 C 204.00,174.00 174.00,204.00 144.00,184.00 C 114.00,204.00 84.00,174.00 104.00,144.00 C 84.00,114.00 114.00,84.00 144.00,104.00 Z" android:valueTo="M 144.00,76.00 C 188.50,76.00 212.00,99.50 212.00,144.00 C 212.00,188.50 188.50,212.00 144.00,212.00 C 99.50,212.00 76.00,188.50 76.00,144.00 C 76.00,99.50 99.50,76.00 144.00,76.00 Z" android:valueType="pathType" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+      </set>
+    </aapt:attr>
+  </target>
+
+  <!-- 3. Area-Preserving Gelatinous Spring Wobble (500ms -> 780ms, sequential per axis) -->
+  <target android:name="assembly_root">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+        <set android:ordering="sequentially">
+          <objectAnimator android:propertyName="scaleX" android:startOffset="500" android:duration="60" android:valueFrom="1" android:valueTo="1.078" android:valueType="floatType" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+          <objectAnimator android:propertyName="scaleX" android:duration="65" android:valueFrom="1.078" android:valueTo="0.958" android:valueType="floatType" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+          <objectAnimator android:propertyName="scaleX" android:duration="55" android:valueFrom="0.958" android:valueTo="1.022" android:valueType="floatType" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+          <objectAnimator android:propertyName="scaleX" android:duration="50" android:valueFrom="1.022" android:valueTo="0.993" android:valueType="floatType" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+          <objectAnimator android:propertyName="scaleX" android:duration="50" android:valueFrom="0.993" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+        </set>
+        <set android:ordering="sequentially">
+          <objectAnimator android:propertyName="scaleY" android:startOffset="500" android:duration="60" android:valueFrom="1" android:valueTo="0.928" android:valueType="floatType" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+          <objectAnimator android:propertyName="scaleY" android:duration="65" android:valueFrom="0.928" android:valueTo="1.044" android:valueType="floatType" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+          <objectAnimator android:propertyName="scaleY" android:duration="55" android:valueFrom="1.044" android:valueTo="0.978" android:valueType="floatType" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+          <objectAnimator android:propertyName="scaleY" android:duration="50" android:valueFrom="0.978" android:valueTo="1.007" android:valueType="floatType" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+          <objectAnimator android:propertyName="scaleY" android:duration="50" android:valueFrom="1.007" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+        </set>
+      </set>
+    </aapt:attr>
+  </target>
+
+  <!-- 4. Specular Arcs trimPathEnd -->
+  <target android:name="spec_tl_core">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="trimPathEnd" android:startOffset="480" android:duration="200" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+    </aapt:attr>
+  </target>
+  <target android:name="spec_br_core">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="trimPathEnd" android:startOffset="520" android:duration="200" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+    </aapt:attr>
+  </target>
+
+  <!-- 5. Two-Piece Musical Note Reveal -->
+  <target android:name="note_lower_g">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+        <objectAnimator android:propertyName="translateY" android:startOffset="500" android:duration="220" android:valueFrom="5" android:valueTo="0" android:valueType="floatType" android:interpolator="@android:interpolator/overshoot"/>
+        <objectAnimator android:propertyName="scaleX" android:startOffset="500" android:duration="220" android:valueFrom="0.76" android:valueTo="1.0" android:valueType="floatType" android:interpolator="@android:interpolator/overshoot"/>
+        <objectAnimator android:propertyName="scaleY" android:startOffset="500" android:duration="220" android:valueFrom="0.76" android:valueTo="1.0" android:valueType="floatType" android:interpolator="@android:interpolator/overshoot"/>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="note_lower_main">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="fillAlpha" android:startOffset="500" android:duration="120" android:valueFrom="0" android:valueTo="1" android:valueType="floatType"/>
+    </aapt:attr>
+  </target>
+  <target android:name="note_upper_g">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+        <objectAnimator android:propertyName="translateX" android:startOffset="540" android:duration="220" android:valueFrom="3.5" android:valueTo="0" android:valueType="floatType" android:interpolator="@android:interpolator/overshoot"/>
+        <objectAnimator android:propertyName="translateY" android:startOffset="540" android:duration="220" android:valueFrom="5" android:valueTo="0" android:valueType="floatType" android:interpolator="@android:interpolator/overshoot"/>
+        <objectAnimator android:propertyName="scaleX" android:startOffset="540" android:duration="220" android:valueFrom="0.76" android:valueTo="1.0" android:valueType="floatType" android:interpolator="@android:interpolator/overshoot"/>
+        <objectAnimator android:propertyName="scaleY" android:startOffset="540" android:duration="220" android:valueFrom="0.76" android:valueTo="1.0" android:valueType="floatType" android:interpolator="@android:interpolator/overshoot"/>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="note_upper_main">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="fillAlpha" android:startOffset="540" android:duration="120" android:valueFrom="0" android:valueTo="1" android:valueType="floatType"/>
+    </aapt:attr>
+  </target>
+</animated-vector>

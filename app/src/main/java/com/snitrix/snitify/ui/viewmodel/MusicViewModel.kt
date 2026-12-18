@@ -387,6 +387,13 @@ class MusicViewModel(
     private val _isSearching = MutableStateFlow(false)
     val isSearching: StateFlow<Boolean> = _isSearching.asStateFlow()
 
+    private val _isVoiceSearchOpen = MutableStateFlow(false)
+    val isVoiceSearchOpen: StateFlow<Boolean> = _isVoiceSearchOpen.asStateFlow()
+
+    fun setVoiceSearchOpen(open: Boolean) {
+        _isVoiceSearchOpen.value = open
+    }
+
     private val _searchResults = MutableStateFlow<List<Song>>(emptyList())
     val searchResults: StateFlow<List<Song>> = _searchResults.asStateFlow()
 
@@ -631,19 +638,31 @@ class MusicViewModel(
     }
 
     init {
-        DatabaseManager.init(context)
-        refreshDatabaseState()
-        DownloadManager.resumeInterruptedDownloads(context)
-
-        // Load initial cached home feed immediately (0 ms UI)
-        val cachedFeed = homeFeedCacheManager.loadCache()
-        if (cachedFeed != null && cachedFeed.shelves.isNotEmpty()) {
-            _homeShelves.value = cachedFeed.shelves
-            _fallbackShortcuts.value = cachedFeed.fallbackShortcuts
+        val memFeed = homeFeedCacheManager.getMemoryCachedFeed()
+        if (memFeed != null && memFeed.shelves.isNotEmpty()) {
+            _homeShelves.value = memFeed.shelves
+            _fallbackShortcuts.value = memFeed.fallbackShortcuts
             _isHomeLoading.value = false
-            Timber.d("Loaded ${cachedFeed.shelves.size} cached home shelves from disk at startup")
+            Timber.d("Loaded ${memFeed.shelves.size} cached home shelves from memory at startup")
         } else {
             _isHomeLoading.value = true
+        }
+
+        // Load SQLite database state and disk home feed cache asynchronously on IO so main thread never blocks
+        viewModelScope.launch(Dispatchers.IO) {
+            DatabaseManager.init(context)
+            refreshDatabaseState()
+            DownloadManager.resumeInterruptedDownloads(context)
+
+            if (_homeShelves.value.isEmpty()) {
+                val cachedFeed = homeFeedCacheManager.loadCache()
+                if (cachedFeed != null && cachedFeed.shelves.isNotEmpty()) {
+                    _homeShelves.value = cachedFeed.shelves
+                    _fallbackShortcuts.value = cachedFeed.fallbackShortcuts
+                    _isHomeLoading.value = false
+                    Timber.d("Loaded ${cachedFeed.shelves.size} cached home shelves from disk on IO")
+                }
+            }
         }
 
         // Load initial YouTube home feed metadata without wiping shelves
@@ -744,7 +763,7 @@ class MusicViewModel(
         setupSearchDebounce()
     }
 
-    private var activeSearchJob: Job? = null
+    private var activeSuggestionJob: Job? = null
     private var lastSearchedQuery: String = ""
 
     private fun setupSearchDebounce() {
@@ -753,25 +772,21 @@ class MusicViewModel(
                 .collect { query ->
                     val q = query.trim()
                     if (q.length >= 2) {
-                        repository.getSuggestions(q).onSuccess { suggestions ->
-                            if (_searchQuery.value.trim() == q) {
-                                _searchSuggestions.value = suggestions
-                            }
-                        }.onFailure {
-                            Timber.e(it, "Failed to get suggestions")
-                        }
-
-                        if (lastSearchedQuery != q) {
-                            activeSearchJob?.cancel()
-                            activeSearchJob = viewModelScope.launch {
-                                delay(400)
-                                if (_searchQuery.value.trim() == q && lastSearchedQuery != q) {
-                                    performSearch(q, saveToHistory = false)
+                        if (!_hasSubmittedSearch.value) {
+                            activeSuggestionJob?.cancel()
+                            activeSuggestionJob = viewModelScope.launch {
+                                delay(150)
+                                repository.getSuggestions(q).onSuccess { suggestions ->
+                                    if (_searchQuery.value.trim() == q && !_hasSubmittedSearch.value) {
+                                        _searchSuggestions.value = suggestions
+                                    }
+                                }.onFailure {
+                                    Timber.e(it, "Failed to get suggestions")
                                 }
                             }
                         }
                     } else {
-                        activeSearchJob?.cancel()
+                        activeSuggestionJob?.cancel()
                         _searchSuggestions.value = emptyList()
                         _searchResults.value = emptyList()
                         lastSearchedQuery = ""
@@ -806,7 +821,7 @@ class MusicViewModel(
             filterJobs.clear()
         }
         if (query.isEmpty()) {
-            activeSearchJob?.cancel()
+            activeSuggestionJob?.cancel()
             _searchSuggestions.value = emptyList()
             lastSearchedQuery = ""
         }
@@ -826,13 +841,11 @@ class MusicViewModel(
         val q = query.trim()
         if (q.isBlank()) return
 
-        activeSearchJob?.cancel()
-        if (_searchQuery.value != q && saveToHistory) {
+        activeSuggestionJob?.cancel()
+        if (_searchQuery.value != q) {
             _searchQuery.value = q
         }
-        if (saveToHistory) {
-            _searchSuggestions.value = emptyList()
-        }
+        _searchSuggestions.value = emptyList()
         _searchFilter.value = SearchFilterType.ALL
         _hasSubmittedSearch.value = true
 
@@ -856,6 +869,39 @@ class MusicViewModel(
 
         ensureFilterLoaded(SearchFilterType.ALL, q)
         ensureFilterLoaded(SearchFilterType.SONGS, q)
+    }
+
+    fun performVoiceOrSongSearch(spokenQuery: String) {
+        val q = spokenQuery.trim()
+        if (q.isBlank()) return
+
+        performSearch(q, saveToHistory = false)
+        viewModelScope.launch {
+            // Wait briefly for ALL or SONGS results for this query to resolve, then save the first matched song title
+            val deadline = System.currentTimeMillis() + 8000L
+            while (System.currentTimeMillis() < deadline && lastSearchedQuery == q) {
+                val firstFromSummary = _searchSummary.value?.summaries
+                    ?.flatMap { it.items }
+                    ?.firstOrNull { it is SongItem || it is com.metrolist.innertube.models.EpisodeItem }
+                    ?.title
+                val firstFromSongs = _searchResults.value.firstOrNull()?.title
+                val matchedTitle = firstFromSummary ?: firstFromSongs
+                if (!matchedTitle.isNullOrBlank()) {
+                    withContext(Dispatchers.IO) {
+                        DatabaseManager.addSearchHistory(matchedTitle)
+                        _searchHistory.value = DatabaseManager.getSearchHistory()
+                    }
+                    break
+                }
+                if (!_loadingFilters.value.contains(SearchFilterType.ALL) &&
+                    !_loadingFilters.value.contains(SearchFilterType.SONGS) &&
+                    _searchSummary.value != null
+                ) {
+                    break
+                }
+                delay(150)
+            }
+        }
     }
 
     fun ensureFilterLoaded(filter: SearchFilterType, queryOverride: String? = null) {

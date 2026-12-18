@@ -1,6 +1,7 @@
 package com.snitrix.snitify.ui.theme
 
 import android.app.Activity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -58,9 +59,15 @@ fun MetrolistSnitrixAndroidTheme(
 
     val view = LocalView.current
     if (!view.isInEditMode) {
+        LaunchedEffect(appColors.isLight) {
+            val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
+            val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+            insetsController.isAppearanceLightStatusBars = appColors.isLight
+            insetsController.isAppearanceLightNavigationBars = appColors.isLight
+        }
         SideEffect {
-            val window = (view.context as Activity).window
-            val insetsController = WindowCompat.getInsetsController(window, view)
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val insetsController = WindowCompat.getInsetsController(window, window.decorView)
             window.statusBarColor = Color.Transparent.toArgb()
             window.navigationBarColor = Color.Transparent.toArgb()
             insetsController.isAppearanceLightStatusBars = appColors.isLight

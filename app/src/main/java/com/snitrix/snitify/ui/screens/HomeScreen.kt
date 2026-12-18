@@ -127,6 +127,15 @@ fun HomeScreen(
     val appColors = LocalAppThemeColors.current
     val downloadStatusMap by viewModel.downloadStatusFlow.collectAsState()
     val likedTrackIds by viewModel.likedTrackIds.collectAsState()
+    val queue by viewModel.queue.collectAsState()
+    val realUpNextSong = remember(currentTrack, queue) {
+        val curr = currentTrack
+        if (curr == null || queue.isEmpty()) null
+        else {
+            val idx = queue.indexOfFirst { it.id == curr.id }
+            if (idx >= 0 && idx + 1 < queue.size) queue[idx + 1] else null
+        }
+    }
 
     val quickPicksList = remember(recentlyPlayed) {
         recentlyPlayed.filter { song ->
@@ -166,8 +175,16 @@ fun HomeScreen(
     }
 
     val artistPoolCacheManager = remember(context) { com.snitrix.snitify.data.repository.ArtistPoolCacheManager(context) }
-    val cachedArtistsList = remember(userSelectedArtists) {
-        artistPoolCacheManager.loadCache()
+    val cachedArtistsList by androidx.compose.runtime.produceState(
+        initialValue = artistPoolCacheManager.getMemoryCachedOrNull() ?: emptyList(),
+        userSelectedArtists,
+        artistPoolCacheManager
+    ) {
+        if (value.isEmpty()) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                artistPoolCacheManager.loadCache()
+            }
+        }
     }
 
     val artistsRowState = rememberLazyListState()
@@ -478,14 +495,15 @@ fun HomeScreen(
                     val firstShelf = homeShelves.firstOrNull()
                     val featuredFromShelf = firstShelf?.songs?.firstOrNull()
                     val featuredList = when {
+                        realUpNextSong != null -> queue
                         featuredFromShelf != null -> firstShelf.songs
                         quickPicksList.size > 6 -> quickPicksList.drop(6)
                         else -> fallbackShortcuts
                     }
-                    val featuredSong = featuredFromShelf ?: featuredList.firstOrNull()
-                    val featuredSectionType = if (featuredFromShelf != null) HomeSectionType.SHELF else HomeSectionType.SHORTCUTS
-                    val featuredShelfIndex = if (featuredFromShelf != null) 0 else -1
-                    val featuredSourceTitle = if (featuredFromShelf != null) firstShelf.title else "Featured"
+                    val featuredSong = realUpNextSong ?: featuredFromShelf ?: featuredList.firstOrNull()
+                    val featuredSectionType = if (realUpNextSong != null) HomeSectionType.JUMP_BACK_IN else if (featuredFromShelf != null) HomeSectionType.SHELF else HomeSectionType.SHORTCUTS
+                    val featuredShelfIndex = if (realUpNextSong == null && featuredFromShelf != null) 0 else -1
+                    val featuredSourceTitle = if (realUpNextSong != null) "Up Next" else if (featuredFromShelf != null) firstShelf.title else "Featured"
                     if (featuredSong != null) {
                         item {
                             val isFeaturedCurrent = currentTrack?.id == featuredSong.id
@@ -512,15 +530,21 @@ fun HomeScreen(
                                             if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.06f),
                                             RoundedCornerShape(24.dp)
                                         )
-                                        .clickable {
-                                            viewModel.playFromHomeSection(
-                                                song = featuredSong,
-                                                sectionType = featuredSectionType,
-                                                sectionSongs = featuredList,
-                                                shelfIndex = featuredShelfIndex,
-                                                sourceTitle = featuredSourceTitle
-                                            )
-                                        }
+                                        .combinedClickable(
+                                            onClick = {
+                                                viewModel.playFromHomeSection(
+                                                    song = featuredSong,
+                                                    sectionType = featuredSectionType,
+                                                    sectionSongs = featuredList,
+                                                    shelfIndex = featuredShelfIndex,
+                                                    sourceTitle = featuredSourceTitle
+                                                )
+                                            },
+                                            onLongClick = {
+                                                selectedSongForOptions = featuredSong
+                                                songOptionsContext = "shortcuts"
+                                            }
+                                        )
                                         .padding(14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -845,7 +869,7 @@ fun HomeScreen(
                                     .fillMaxWidth()
                                     .height(120.dp)
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(Color(0xFF181818))
+                                    .background(if (appColors.isLight) appColors.surface else Color(0xFF181818))
                                     .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(16.dp))
                                     .clickable { onOpenArtistSelection() }
                                     .padding(16.dp),
@@ -1069,7 +1093,7 @@ fun HomeScreen(
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Text(
                                             text = languageName,
-                                            color = TextPrimary,
+                                            color = appColors.onBackground,
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
@@ -1077,7 +1101,7 @@ fun HomeScreen(
                                         )
                                         Text(
                                             text = "Language",
-                                            color = TextSecondary,
+                                            color = appColors.onSurfaceVariant,
                                             fontSize = 12.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -1097,7 +1121,7 @@ fun HomeScreen(
                                             modifier = Modifier
                                                 .size(140.dp)
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .background(Color(0xFF181818))
+                                                .background(if (appColors.isLight) appColors.surface else Color(0xFF181818))
                                                 .border(1.dp, GlassBorder, RoundedCornerShape(12.dp)),
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -1240,7 +1264,7 @@ fun HomeScreen(
         val targetArtist = artistForOptions!!
         ModalBottomSheet(
             onDismissRequest = { artistForOptions = null },
-            containerColor = if (appColors.isLight) appColors.surfaceLowest else BackgroundBlack,
+            containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
             scrimColor = Color.Black.copy(alpha = 0.5f),
             contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) },
             dragHandle = {
@@ -1263,12 +1287,12 @@ fun HomeScreen(
             ) {
                 Text(
                     text = targetArtist,
-                    color = TextPrimary,
+                    color = appColors.onBackground,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(16.dp))
-                androidx.compose.material3.HorizontalDivider(color = DividerColor, thickness = 0.5.dp)
+                androidx.compose.material3.HorizontalDivider(color = appColors.divider, thickness = 0.5.dp)
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
@@ -1285,11 +1309,11 @@ fun HomeScreen(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_user),
                         contentDescription = "Go to artist",
-                        tint = TextPrimary,
+                        tint = appColors.onBackground,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(18.dp))
-                    Text("Go to artist", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text("Go to artist", color = appColors.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 }
 
                 Row(
@@ -1306,14 +1330,14 @@ fun HomeScreen(
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_play_24),
                         contentDescription = "Play artist",
-                        tint = TextPrimary,
+                        tint = appColors.onBackground,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(18.dp))
-                    Text("Play artist", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text("Play artist", color = appColors.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 }
 
-                androidx.compose.material3.HorizontalDivider(color = DividerColor, thickness = 0.5.dp)
+                androidx.compose.material3.HorizontalDivider(color = appColors.divider, thickness = 0.5.dp)
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Row(
@@ -1334,11 +1358,11 @@ fun HomeScreen(
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_minus_circle_24),
                         contentDescription = "Remove artist",
-                        tint = TextPrimary,
+                        tint = appColors.onBackground,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(18.dp))
-                    Text("Remove artist", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text("Remove artist", color = appColors.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -1349,7 +1373,7 @@ fun HomeScreen(
         val targetLang = languageForOptions!!
         ModalBottomSheet(
             onDismissRequest = { languageForOptions = null },
-            containerColor = if (appColors.isLight) appColors.surfaceLowest else BackgroundBlack,
+            containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
             scrimColor = Color.Black.copy(alpha = 0.5f),
             contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) },
             dragHandle = {
@@ -1372,12 +1396,12 @@ fun HomeScreen(
             ) {
                 Text(
                     text = targetLang,
-                    color = TextPrimary,
+                    color = appColors.onBackground,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(16.dp))
-                androidx.compose.material3.HorizontalDivider(color = DividerColor, thickness = 0.5.dp)
+                androidx.compose.material3.HorizontalDivider(color = appColors.divider, thickness = 0.5.dp)
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
@@ -1394,11 +1418,11 @@ fun HomeScreen(
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_play_24),
                         contentDescription = "Play Hits",
-                        tint = TextPrimary,
+                        tint = appColors.onBackground,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(18.dp))
-                    Text("Play $targetLang Hits", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text("Play $targetLang Hits", color = appColors.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 }
 
                 Row(
@@ -1415,14 +1439,14 @@ fun HomeScreen(
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_track_24),
                         contentDescription = "Explore songs",
-                        tint = TextPrimary,
+                        tint = appColors.onBackground,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(18.dp))
-                    Text("Explore $targetLang Songs", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text("Explore $targetLang Songs", color = appColors.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 }
 
-                androidx.compose.material3.HorizontalDivider(color = DividerColor, thickness = 0.5.dp)
+                androidx.compose.material3.HorizontalDivider(color = appColors.divider, thickness = 0.5.dp)
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Row(
@@ -1443,11 +1467,11 @@ fun HomeScreen(
                     Icon(
                         painter = painterResource(id = R.drawable.encore_icon_minus_circle_24),
                         contentDescription = "Remove language",
-                        tint = TextPrimary,
+                        tint = appColors.onBackground,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(18.dp))
-                    Text("Remove language", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text("Remove language", color = appColors.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }

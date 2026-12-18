@@ -196,28 +196,14 @@ fun SearchScreen(
 
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
-    val voiceIntent = remember {
-        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak a song, artist, or podcast")
-        }
+    var showVoiceSearchOverlay by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showVoiceSearchOverlay) {
+        viewModel.setVoiceSearchOpen(showVoiceSearchOverlay)
     }
-    val hasVoiceRecognizer = remember(context) {
-        voiceIntent.resolveActivity(context.packageManager) != null
-    }
-    val voiceLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val spoken = result.data
-                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                ?.firstOrNull()
-                ?.trim()
-            if (!spoken.isNullOrBlank()) {
-                textFieldValue = TextFieldValue(spoken, TextRange(spoken.length))
-                viewModel.performSearch(spoken)
-                focusManager.clearFocus()
-            }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            viewModel.setVoiceSearchOpen(false)
         }
     }
 
@@ -367,7 +353,7 @@ fun SearchScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Box(modifier = Modifier.weight(1f)) {
-                                if (searchQuery.isEmpty()) {
+                                if (textFieldValue.text.isEmpty()) {
                                     Text(
                                         text = if (mode == SearchScreenMode.ADD_TO_PLAYLIST)
                                             "Search Snitify to add..."
@@ -380,7 +366,7 @@ fun SearchScreen(
                                 }
                                 innerTextField()
                             }
-                            if (searchQuery.isNotEmpty()) {
+                            if (textFieldValue.text.isNotEmpty()) {
                                 Icon(
                                     painter = painterResource(id = R.drawable.ic_close),
                                     contentDescription = "Clear",
@@ -392,19 +378,26 @@ fun SearchScreen(
                                             textFieldValue = TextFieldValue("")
                                         }
                                 )
-                            } else if (hasVoiceRecognizer && mode == SearchScreenMode.GLOBAL) {
-                                Text(
-                                    text = "Voice",
-                                    color = appColors.primaryAccent,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = CircularSp,
+                            } else if (mode == SearchScreenMode.GLOBAL) {
+                                Box(
                                     modifier = Modifier
+                                        .size(32.dp)
                                         .clip(CircleShape)
                                         .background(appColors.primaryAccent.copy(alpha = 0.14f))
-                                        .clickable { voiceLauncher.launch(voiceIntent) }
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
+                                        .clickable {
+                                            focusManager.clearFocus()
+                                            keyboardController?.hide()
+                                            showVoiceSearchOverlay = true
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_mic),
+                                        contentDescription = "Voice search",
+                                        tint = appColors.primaryAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -866,7 +859,10 @@ fun SearchScreen(
                     }
 
                     "SUGGESTIONS" -> {
-                        LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = 140.dp)
+                        ) {
                             items(searchSuggestions) { suggestion ->
                                 Row(
                                     modifier = Modifier
@@ -889,7 +885,26 @@ fun SearchScreen(
                                         text = suggestion,
                                         color = appColors.onBackground,
                                         fontSize = 15.sp,
-                                        fontFamily = CircularSp
+                                        fontFamily = CircularSp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.encore_icon_arrow_left_24),
+                                        contentDescription = "Fill suggestion",
+                                        tint = appColors.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .rotate(45f)
+                                            .clickable {
+                                                textFieldValue = TextFieldValue(
+                                                    text = suggestion,
+                                                    selection = TextRange(suggestion.length)
+                                                )
+                                                viewModel.setSearchQuery(suggestion)
+                                            }
                                     )
                                 }
                                 HorizontalDivider(color = appColors.divider, thickness = 0.5.dp)
@@ -914,7 +929,7 @@ fun SearchScreen(
                                         modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
                                     )
                                 }
-                                items(searchHistory) { query ->
+                                items(searchHistory.take(5)) { query ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -948,12 +963,19 @@ fun SearchScreen(
                                             modifier = Modifier.weight(1f)
                                         )
                                         Icon(
-                                            painter = painterResource(id = R.drawable.ic_close),
-                                            contentDescription = "Remove",
+                                            painter = painterResource(id = R.drawable.encore_icon_arrow_left_24),
+                                            contentDescription = "Fill search query",
                                             tint = appColors.onSurfaceVariant,
                                             modifier = Modifier
-                                                .size(18.dp)
-                                                .clickable { viewModel.removeSearchHistoryItem(query) }
+                                                .size(20.dp)
+                                                .rotate(45f)
+                                                .clickable {
+                                                    textFieldValue = TextFieldValue(
+                                                        text = query,
+                                                        selection = TextRange(query.length)
+                                                    )
+                                                    viewModel.setSearchQuery(query)
+                                                }
                                         )
                                     }
                                 }
@@ -1124,6 +1146,18 @@ fun SearchScreen(
             }
         }
 
+        if (showVoiceSearchOverlay) {
+            com.snitrix.snitify.ui.component.VoiceSearchOverlay(
+                onResult = { spokenQuery ->
+                    showVoiceSearchOverlay = false
+                    textFieldValue = TextFieldValue(spokenQuery, TextRange(spokenQuery.length))
+                    viewModel.performVoiceOrSongSearch(spokenQuery)
+                    focusManager.clearFocus()
+                },
+                onDismiss = { showVoiceSearchOverlay = false }
+            )
+        }
+
         // Song 3-Dot Options ModalBottomSheet (Authentic Spotify Encore Sheet)
         if (selectedSongForBottomSheet != null) {
             val targetSong = selectedSongForBottomSheet!!
@@ -1151,57 +1185,58 @@ fun SearchScreen(
         }
     }
 
-    // ── Long-press Remove Bottom Sheet ──────────────────────────────────────
+    // ── Long-press Remove Centered Dialog ───────────────────────────────────
     historyItemToRemove?.let { query ->
-        ModalBottomSheet(
+        AlertDialog(
             onDismissRequest = { historyItemToRemove = null },
-            sheetState = bottomSheetState,
-            containerColor = Color(0xFF1A1A1A),
-            scrimColor = Color.Black.copy(alpha = 0.5f),
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-            tonalElevation = 0.dp
-        ) {
-            com.snitrix.snitify.ui.component.TransparentSystemBarsForDialog()
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 32.dp)
-            ) {
+            containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
+            shape = RoundedCornerShape(20.dp),
+            title = {
                 Text(
                     text = query,
-                    color = TextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    color = appColors.onBackground,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = CircularSp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+            },
+            text = {
                 Text(
-                    text = "Remove from search history",
-                    color = TextSecondary,
-                    fontSize = 13.sp
+                    text = "Remove from search history?",
+                    color = appColors.onSurfaceVariant,
+                    fontSize = 14.sp,
+                    fontFamily = CircularSp
                 )
-                Spacer(modifier = Modifier.height(20.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.removeSearchHistoryItem(query)
+                        historyItemToRemove = null
+                    }
                 ) {
-                    TextButton(onClick = { historyItemToRemove = null }) {
-                        Text("Cancel", color = TextSecondary, fontSize = 14.sp)
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    TextButton(
-                        onClick = {
-                            viewModel.removeSearchHistoryItem(query)
-                            historyItemToRemove = null
-                        }
-                    ) {
-                        Text("Remove", color = Color(0xFFFF5252), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                    Text(
+                        text = "Remove",
+                        color = Color(0xFFFF5252),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = CircularSp
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { historyItemToRemove = null }) {
+                    Text(
+                        text = "Cancel",
+                        color = appColors.onSurfaceVariant,
+                        fontSize = 14.sp,
+                        fontFamily = CircularSp
+                    )
                 }
             }
-        }
+        )
     }
 }
 

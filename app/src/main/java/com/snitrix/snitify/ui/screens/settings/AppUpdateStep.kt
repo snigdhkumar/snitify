@@ -135,7 +135,7 @@ fun AppUpdateStep(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0B0B0B))
+            .background(appColors.background)
             .statusBarsPadding()
     ) {
         // Top Bar
@@ -182,15 +182,15 @@ fun AppUpdateStep(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF141414))
-                        .border(1.dp, Color(0xFF262626), RoundedCornerShape(16.dp))
+                        .background(appColors.surface)
+                        .border(1.dp, appColors.divider, RoundedCornerShape(16.dp))
                         .padding(20.dp)
                 ) {
                     Text(
                         text = "INSTALLED VERSION",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextSecondary,
+                        color = appColors.onSurfaceVariant,
                         letterSpacing = 1.sp
                     )
 
@@ -206,12 +206,12 @@ fun AppUpdateStep(
                                 text = "Snitify v${BuildConfig.VERSION_NAME}",
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = TextPrimary
+                                color = appColors.onBackground
                             )
                             Text(
                                 text = "Build Code ${BuildConfig.VERSION_CODE}",
                                 fontSize = 13.sp,
-                                color = TextSecondary
+                                color = appColors.onSurfaceVariant
                             )
                         }
 
@@ -279,7 +279,7 @@ fun AppUpdateStep(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFF161D18))
+                            .background(appColors.primaryAccent.copy(alpha = if (appColors.isLight) 0.10f else 0.16f))
                             .border(1.dp, appColors.primaryAccent.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
                             .padding(20.dp)
                     ) {
@@ -310,7 +310,7 @@ fun AppUpdateStep(
                             },
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary
+                            color = appColors.onBackground
                         )
 
                         if (isDownloading) {
@@ -320,7 +320,7 @@ fun AppUpdateStep(
                                 LinearProgressIndicator(
                                     progress = { dl.progress },
                                     color = appColors.primaryAccent,
-                                    trackColor = Color(0xFF262626),
+                                    trackColor = appColors.divider,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(6.dp)
@@ -330,12 +330,12 @@ fun AppUpdateStep(
                                 Text(
                                     text = "Downloading... ${(dl.progress * 100).toInt()}% (${UpdateManager.formatBytes(dl.downloadedBytes)} / ${UpdateManager.formatBytes(dl.totalBytes)})",
                                     fontSize = 12.sp,
-                                    color = TextSecondary
+                                    color = appColors.onSurfaceVariant
                                 )
                             } else {
                                 LinearProgressIndicator(
                                     color = appColors.primaryAccent,
-                                    trackColor = Color(0xFF262626),
+                                    trackColor = appColors.divider,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(6.dp)
@@ -345,7 +345,7 @@ fun AppUpdateStep(
                                 Text(
                                     text = "Downloading... ${UpdateManager.formatBytes(dl.downloadedBytes)}",
                                     fontSize = 12.sp,
-                                    color = TextSecondary
+                                    color = appColors.onSurfaceVariant
                                 )
                             }
                         } else if (errorState != null) {
@@ -364,14 +364,14 @@ fun AppUpdateStep(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFF1F1A10))
-                                    .border(1.dp, Color(0xFF5A4518), RoundedCornerShape(12.dp))
+                                    .background(if (appColors.isLight) Color(0xFFFFF8E1) else Color(0xFF1F1A10))
+                                    .border(1.dp, if (appColors.isLight) Color(0xFFE6C200) else Color(0xFF5A4518), RoundedCornerShape(12.dp))
                                     .padding(12.dp)
                             ) {
                                 Text(
                                     text = "Allow install from unknown sources to auto-update Snitify.",
                                     fontSize = 12.sp,
-                                    color = Color(0xFFFFD580),
+                                    color = if (appColors.isLight) Color(0xFF8A6500) else Color(0xFFFFD580),
                                     lineHeight = 16.sp
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -387,7 +387,9 @@ fun AppUpdateStep(
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(8.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFFD580))
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = if (appColors.isLight) Color(0xFF8A6500) else Color(0xFFFFD580)
+                                    )
                                 ) {
                                     Text(
                                         text = "Allow Install Permission",
@@ -404,7 +406,7 @@ fun AppUpdateStep(
                                 onClick = { UpdateManager.cancelDownload() },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary)
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = appColors.onSurfaceVariant)
                             ) {
                                 Text(text = "Cancel Download", fontWeight = FontWeight.Bold)
                             }
@@ -432,7 +434,7 @@ fun AppUpdateStep(
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = appColors.primaryAccent,
-                                    contentColor = Color.Black
+                                    contentColor = Color.White
                                 )
                             ) {
                                 Text(
@@ -459,7 +461,7 @@ fun AppUpdateStep(
                         ) {
                             Text(
                                 text = "Open Download Link in Browser",
-                                color = TextSecondary,
+                                color = appColors.onSurfaceVariant,
                                 fontSize = 12.sp
                             )
                         }
@@ -473,15 +475,15 @@ fun AppUpdateStep(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(Color(0xFF141414))
-                                .border(1.dp, Color(0xFF262626), RoundedCornerShape(16.dp))
+                                .background(appColors.surface)
+                                .border(1.dp, appColors.divider, RoundedCornerShape(16.dp))
                                 .padding(20.dp)
                         ) {
                             Text(
                                 text = "WHAT'S NEW IN v${info.versionName}",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = TextSecondary,
+                                color = appColors.onSurfaceVariant,
                                 letterSpacing = 1.sp
                             )
 
@@ -498,7 +500,7 @@ fun AppUpdateStep(
                                         )
                                         Text(
                                             text = note,
-                                            color = TextPrimary,
+                                            color = appColors.onBackground,
                                             fontSize = 14.sp,
                                             lineHeight = 18.sp
                                         )

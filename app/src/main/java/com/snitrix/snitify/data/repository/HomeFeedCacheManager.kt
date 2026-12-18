@@ -25,7 +25,13 @@ class HomeFeedCacheManager(private val context: Context) {
     private val cacheFile: File
         get() = File(context.filesDir, "home_feed_cache.json")
 
-    private var memoryCachedFeed: CachedHomeFeed? = null
+    companion object {
+        @Volatile
+        private var memoryCachedFeed: CachedHomeFeed? = null
+        private val feedLock = Any()
+    }
+
+    fun getMemoryCachedFeed(): CachedHomeFeed? = memoryCachedFeed
 
     /**
      * Checks if the cached data was fetched today AND matches the current artist/language selections.
@@ -54,30 +60,34 @@ class HomeFeedCacheManager(private val context: Context) {
     fun loadCache(): CachedHomeFeed? {
         memoryCachedFeed?.let { return it }
 
-        return try {
-            if (!cacheFile.exists()) return null
-            val jsonStr = cacheFile.readText()
-            if (jsonStr.isBlank()) return null
+        return synchronized(feedLock) {
+            memoryCachedFeed?.let { return it }
 
-            val root = JSONObject(jsonStr)
-            val timestamp = root.optLong("timestamp", 0L)
-            val shortcuts = parseSongList(root.optJSONArray("fallbackShortcuts"))
-            val shelves = parseShelvesList(root.optJSONArray("shelves"))
-            val artists = parseStringList(root.optJSONArray("artists"))
-            val languages = parseStringList(root.optJSONArray("languages"))
+            try {
+                if (!cacheFile.exists()) return null
+                val jsonStr = cacheFile.readText()
+                if (jsonStr.isBlank()) return null
 
-            val feed = CachedHomeFeed(
-                timestamp = timestamp,
-                fallbackShortcuts = shortcuts,
-                shelves = shelves,
-                artists = artists,
-                languages = languages
-            )
-            memoryCachedFeed = feed
-            feed
-        } catch (e: Exception) {
-            Timber.e(e, "Failed to read home feed cache")
-            null
+                val root = JSONObject(jsonStr)
+                val timestamp = root.optLong("timestamp", 0L)
+                val shortcuts = parseSongList(root.optJSONArray("fallbackShortcuts"))
+                val shelves = parseShelvesList(root.optJSONArray("shelves"))
+                val artists = parseStringList(root.optJSONArray("artists"))
+                val languages = parseStringList(root.optJSONArray("languages"))
+
+                val feed = CachedHomeFeed(
+                    timestamp = timestamp,
+                    fallbackShortcuts = shortcuts,
+                    shelves = shelves,
+                    artists = artists,
+                    languages = languages
+                )
+                memoryCachedFeed = feed
+                feed
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to read home feed cache")
+                null
+            }
         }
     }
 

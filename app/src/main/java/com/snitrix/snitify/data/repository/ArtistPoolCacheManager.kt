@@ -32,7 +32,7 @@ class ArtistPoolCacheManager(private val context: Context) {
     private val cacheFile: File
         get() = File(context.filesDir, "artist_pool_cache.json")
 
-    private var memoryCachedArtists: List<OnboardingArtist>? = null
+    fun getMemoryCachedOrNull(): List<OnboardingArtist>? = memoryCachedArtists
 
     /**
      * Loads the cached artists from memory or disk.
@@ -41,7 +41,7 @@ class ArtistPoolCacheManager(private val context: Context) {
     fun loadCache(): List<OnboardingArtist> {
         memoryCachedArtists?.let { return it }
 
-        return synchronized(this) {
+        return synchronized(cacheLock) {
             memoryCachedArtists?.let { return it }
 
             try {
@@ -82,7 +82,7 @@ class ArtistPoolCacheManager(private val context: Context) {
     fun saveArtists(newArtists: List<OnboardingArtist>) {
         if (newArtists.isEmpty()) return
 
-        synchronized(this) {
+        synchronized(cacheLock) {
             try {
                 val currentList = memoryCachedArtists ?: loadCache()
                 val seenNames = HashSet<String>(currentList.size + newArtists.size)
@@ -277,6 +277,10 @@ class ArtistPoolCacheManager(private val context: Context) {
     }
 
     companion object {
+        @Volatile
+        private var memoryCachedArtists: List<OnboardingArtist>? = null
+        private val cacheLock = Any()
+
         val SEED_ARTISTS_BY_LANG: Map<String, List<String>> = mapOf(
             "Hindi" to listOf("Arijit Singh", "Shreya Ghoshal", "Pritam", "Sonu Nigam", "A. R. Rahman", "Badshah", "KK", "Neha Kakkar", "Sunidhi Chauhan", "Jubin Nautiyal", "Mohit Chauhan", "Atif Aslam"),
             "English" to listOf("Taylor Swift", "The Weeknd", "Ed Sheeran", "Billie Eilish", "Coldplay", "Drake", "Bruno Mars", "Dua Lipa", "Post Malone", "Imagine Dragons", "Eminem", "Ariana Grande"),

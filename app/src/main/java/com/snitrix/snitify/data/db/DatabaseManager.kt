@@ -53,9 +53,10 @@ object DatabaseManager {
     private const val DATABASE_NAME = "metrolist.db"
     private const val DATABASE_VERSION = 7
 
-    private var dbHelper: DatabaseHelper? = null
-    private var isPrivateSessionActive: () -> Boolean = { false }
+    @Volatile private var dbHelper: DatabaseHelper? = null
+    @Volatile private var isPrivateSessionActive: () -> Boolean = { false }
 
+    @Synchronized
     fun init(context: Context) {
         if (dbHelper == null) {
             dbHelper = DatabaseHelper(context.applicationContext)
@@ -64,6 +65,11 @@ object DatabaseManager {
         isPrivateSessionActive = {
             prefs.getBoolean("private_session_mode", false)
         }
+    }
+
+    fun warmUp() {
+        if (dbHelper == null) return
+        db
     }
 
     private val db: SQLiteDatabase
@@ -99,6 +105,7 @@ object DatabaseManager {
     fun getRecentlyPlayed(): List<Song> {
         val list = mutableListOf<Song>()
         if (dbHelper == null) return list
+        val localCovers = getAllLocalCoverPaths()
         val cursor = db.query("recently_played", null, null, null, null, null, "played_at DESC")
         if (cursor.moveToFirst()) {
             do {
@@ -108,7 +115,7 @@ object DatabaseManager {
                 val album    = cursor.getString(cursor.getColumnIndexOrThrow("album"))
                 val duration = cursor.getInt(cursor.getColumnIndexOrThrow("duration"))
                 val coverUrl = cursor.getString(cursor.getColumnIndexOrThrow("cover_url"))
-                val offlineCover = getLocalCoverPath(id)
+                val offlineCover = localCovers[id]
                 list.add(Song(id, title, artist, album, duration, offlineCover ?: coverUrl))
             } while (cursor.moveToNext())
         }
@@ -152,6 +159,28 @@ object DatabaseManager {
         return path
     }
 
+    private fun getAllLocalCoverPaths(): Map<String, String> {
+        if (dbHelper == null) return emptyMap()
+        val map = HashMap<String, String>()
+        val cursor = db.query(
+            "downloads",
+            arrayOf("id", "cover_local_path"),
+            "cover_local_path IS NOT NULL AND cover_local_path != ''",
+            null, null, null, null
+        )
+        if (cursor.moveToFirst()) {
+            do {
+                val id = cursor.getString(0)
+                val path = cursor.getString(1)
+                if (!id.isNullOrBlank() && !path.isNullOrBlank()) {
+                    map[id] = path
+                }
+            } while (cursor.moveToNext())
+        }
+        cursor.close()
+        return map
+    }
+
     fun getLocalCoverPath(id: String): String? {
         if (dbHelper == null) return null
         val cursor = db.query("downloads", arrayOf("cover_local_path"), "id = ?", arrayOf(id), null, null, null)
@@ -163,6 +192,7 @@ object DatabaseManager {
 
     fun getAllDownloads(): List<Song> {
         val list = mutableListOf<Song>()
+        if (dbHelper == null) return list
         val cursor = db.query("downloads", null, null, null, null, null, "rowid DESC")
         if (cursor.moveToFirst()) {
             do {
@@ -202,6 +232,7 @@ object DatabaseManager {
 
     fun getAllPlaylists(): List<Playlist> {
         val list = mutableListOf<Playlist>()
+        if (dbHelper == null) return list
         val cursor = db.query("playlists", null, null, null, null, null, "id DESC")
         if (cursor.moveToFirst()) {
             do {
@@ -260,6 +291,8 @@ object DatabaseManager {
 
     fun getPlaylistSongs(playlistId: Long): List<Song> {
         val list = mutableListOf<Song>()
+        if (dbHelper == null) return list
+        val localCovers = getAllLocalCoverPaths()
         val cursor = db.query("playlist_songs", null, "playlist_id = ?",
             arrayOf(playlistId.toString()), null, null, "rowid ASC")
         if (cursor.moveToFirst()) {
@@ -270,7 +303,7 @@ object DatabaseManager {
                 val album    = cursor.getString(cursor.getColumnIndexOrThrow("album"))
                 val duration = cursor.getInt(cursor.getColumnIndexOrThrow("duration"))
                 val coverUrl = cursor.getString(cursor.getColumnIndexOrThrow("cover_url"))
-                val offlineCoverPath = getLocalCoverPath(songId)
+                val offlineCoverPath = localCovers[songId]
                 val validOfflineCover = offlineCoverPath?.takeIf { it.isNotBlank() && java.io.File(it).exists() }
                 val finalCoverUrl = when {
                     validOfflineCover != null -> validOfflineCover
@@ -365,6 +398,8 @@ object DatabaseManager {
 
     fun getAllFavorites(): List<Song> {
         val list = mutableListOf<Song>()
+        if (dbHelper == null) return list
+        val localCovers = getAllLocalCoverPaths()
         val cursor = db.query("favorites", null, null, null, null, null, "rowid DESC")
         if (cursor.moveToFirst()) {
             do {
@@ -374,7 +409,7 @@ object DatabaseManager {
                 val album    = cursor.getString(cursor.getColumnIndexOrThrow("album"))
                 val duration = cursor.getInt(cursor.getColumnIndexOrThrow("duration"))
                 val coverUrl = cursor.getString(cursor.getColumnIndexOrThrow("cover_url"))
-                val offlineCover = getLocalCoverPath(id)
+                val offlineCover = localCovers[id]
                 list.add(Song(id, title, artist, album, duration, offlineCover ?: coverUrl))
             } while (cursor.moveToNext())
         }
@@ -430,14 +465,14 @@ object DatabaseManager {
         // Prune to top 50 entries
         db.execSQL("""
             DELETE FROM search_history WHERE query NOT IN
-            (SELECT query FROM search_history ORDER BY timestamp DESC LIMIT 50)
+            (SELECT query FROM search_history ORDER BY timestamp DESC LIMIT 5)
         """.trimIndent())
     }
 
     fun getSearchHistory(): List<String> {
         val list = mutableListOf<String>()
         if (dbHelper == null) return list
-        val cursor = db.query("search_history", arrayOf("query"), null, null, null, null, "timestamp DESC", "50")
+        val cursor = db.query("search_history", arrayOf("query"), null, null, null, null, "timestamp DESC", "5")
         if (cursor.moveToFirst()) {
             do {
                 list.add(cursor.getString(0))
