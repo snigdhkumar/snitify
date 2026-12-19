@@ -31,10 +31,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -82,6 +84,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -90,7 +93,9 @@ import com.snitrix.snitify.ui.component.SpotifyAsyncImage
 import com.snitrix.snitify.R
 import com.snitrix.snitify.data.model.Song
 import com.snitrix.snitify.playback.PlaybackManager
+import com.snitrix.snitify.ui.theme.AppDimens
 import com.snitrix.snitify.ui.theme.GlassBorder
+import com.snitrix.snitify.ui.theme.responsiveSheetContent
 import com.snitrix.snitify.ui.theme.GlassSurface
 import com.snitrix.snitify.ui.theme.LocalAppThemeColors
 import com.snitrix.snitify.ui.theme.SpotifyBlack
@@ -100,10 +105,6 @@ import com.snitrix.snitify.ui.theme.SpotifyTextSubdued
 import com.snitrix.snitify.ui.theme.TextPrimary
 import com.snitrix.snitify.ui.theme.TextSecondary
 import com.snitrix.snitify.ui.viewmodel.MusicViewModel
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.haze
-import dev.chrisbanes.haze.hazeChild
 import com.snitrix.snitify.ui.component.backdrop.backdrops.layerBackdrop
 import com.snitrix.snitify.ui.component.backdrop.backdrops.rememberLayerBackdrop
 import com.snitrix.snitify.ui.component.backdrop.drawBackdrop
@@ -155,20 +156,36 @@ fun MainScreen(
         pageCount = { 3 }
     )
     var isPillDragging by remember { mutableStateOf(false) }
-    var pillDragProgress by remember { mutableFloatStateOf(0f) }
+    val targetDockPage = when (activeTab) {
+        "search" -> 1
+        "library" -> 2
+        "home" -> 0
+        else -> -1
+    }
 
-    LaunchedEffect(activeTab) {
-        val targetPage = when (activeTab) {
-            "search" -> 1
-            "library" -> 2
-            "home" -> 0
-            else -> return@LaunchedEffect
-        }
-        if (!isPillDragging && (dockPagerState.currentPage != targetPage || dockPagerState.currentPageOffsetFraction != 0f)) {
+    // Single owner for dockPagerState transitions (prevents competing animateScrollToPage coroutines
+    // from cancelling each other and leaving the pager stuck between Home and Search).
+    LaunchedEffect(targetDockPage, isPillDragging) {
+        if (targetDockPage < 0 || isPillDragging) return@LaunchedEffect
+        if (dockPagerState.currentPage != targetDockPage ||
+            kotlin.math.abs(dockPagerState.currentPageOffsetFraction) > 0.001f
+        ) {
             dockPagerState.animateScrollToPage(
-                page = targetPage,
-                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                page = targetDockPage,
+                animationSpec = spring(dampingRatio = 0.92f, stiffness = Spring.StiffnessMedium)
             )
+        }
+    }
+
+    // Watchdog: if the pager ever rests mid-page (e.g., after returning from Settings), snap it cleanly.
+    LaunchedEffect(dockPagerState.isScrollInProgress, targetDockPage, isPillDragging) {
+        if (targetDockPage >= 0 &&
+            !isPillDragging &&
+            !dockPagerState.isScrollInProgress &&
+            (dockPagerState.currentPage != targetDockPage ||
+                kotlin.math.abs(dockPagerState.currentPageOffsetFraction) > 0.001f)
+        ) {
+            dockPagerState.scrollToPage(targetDockPage)
         }
     }
     var showArtistSelectionScreen by remember { mutableStateOf(false) }
@@ -219,7 +236,6 @@ fun MainScreen(
         }
     }
 
-    val hazeState = remember { HazeState() }
     val glassBackdrop = rememberLayerBackdrop()
     val downloadBannerSong by viewModel.downloadBannerEvent.collectAsState()
     var availableUpdateInfo by remember { mutableStateOf<com.snitrix.snitify.utils.UpdateInfo?>(null) }
@@ -317,12 +333,11 @@ fun MainScreen(
                 }
             }
         }
-        // Active Tab Screen Content (wrapped in haze receiver with dark background to prevent white flashes)
+        // Active Tab Screen Content (captured by liquid glass backdrop layer)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(appColors.background)
-                .haze(state = hazeState)
                 .layerBackdrop(glassBackdrop)
         ) {
             AnimatedContent(
@@ -667,7 +682,7 @@ fun MainScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 14.dp, vertical = 2.dp)
-                                .height(62.dp)
+                                .heightIn(min = AppDimens.MiniPlayerMinHeight)
                                 .drawBackdrop(
                                     backdrop = glassBackdrop,
                                     shape = { liquidGlassShape },
@@ -702,8 +717,8 @@ fun MainScreen(
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(start = 9.dp, end = 10.dp),
+                                    .fillMaxWidth()
+                                    .padding(start = 9.dp, end = 10.dp, top = 7.dp, bottom = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 // Left: Concentric circular album cover
@@ -721,7 +736,6 @@ fun MainScreen(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .fillMaxHeight()
                                         .clipToBounds()
                                         .pointerInput(track.id) {
                                             detectTapGestures(
@@ -950,20 +964,18 @@ fun MainScreen(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 viewModel.selectTab(targetTab)
                             }
-                            coroutineScope.launch {
-                                dockPagerState.animateScrollToPage(
-                                    page = idx,
-                                    animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-                                )
-                            }
                         }
 
-                        val dockPillShape = RoundedCornerShape(31.dp)
+                        val densityLocal = androidx.compose.ui.platform.LocalDensity.current
+                        val dockHeight = (38.dp + (14.dp * densityLocal.fontScale.coerceAtLeast(1f)))
+                            .coerceAtLeast(AppDimens.DockMinHeight)
+                            .coerceAtMost(84.dp)
+                        val dockPillShape = RoundedCornerShape(dockHeight / 2)
 
                         BoxWithConstraints(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(62.dp)
+                                .height(dockHeight)
                                 .drawBackdrop(
                                     backdrop = glassBackdrop,
                                     shape = { dockPillShape },
@@ -999,7 +1011,6 @@ fun MainScreen(
                         ) {
                             val pillWidth = maxWidth
                             val slotWidth = pillWidth / 3f
-                            val densityLocal = androidx.compose.ui.platform.LocalDensity.current
                             val slotWidthPx = with(densityLocal) { slotWidth.toPx() }.coerceAtLeast(1f)
                             val latestDockIdx by androidx.compose.runtime.rememberUpdatedState(activeDockIdx)
                             var dragStartIdx by remember { mutableStateOf(0) }
@@ -1077,7 +1088,9 @@ fun MainScreen(
                                                 val nextProgress = (sliderAnim.value + dragAmount / slotWidthPx).coerceIn(minProgress, maxProgress)
                                                 dragStretch = (kotlin.math.abs(dragAmount) / 28f).coerceIn(0f, 0.14f)
                                                 coroutineScope.launch {
-                                                    sliderAnim.snapTo(nextProgress)
+                                                    if (isPillDragging) {
+                                                        sliderAnim.snapTo(nextProgress)
+                                                    }
                                                 }
                                                 val crossedSlot = kotlin.math.round(nextProgress).toInt().coerceIn(0, 2)
                                                 if (crossedSlot != lastHapticSlot) {
@@ -1098,12 +1111,6 @@ fun MainScreen(
                                                 ).toInt().coerceIn(minIdx, maxIdx)
                                                 isPillDragging = false
                                                 dragStretch = 0f
-                                                coroutineScope.launch {
-                                                    sliderAnim.animateTo(
-                                                        targetValue = finalIdx.toFloat(),
-                                                        animationSpec = spring(dampingRatio = 0.54f, stiffness = 340f)
-                                                    )
-                                                }
                                                 switchDockTab(finalIdx)
                                             },
                                             onDragCancel = {
@@ -1112,12 +1119,6 @@ fun MainScreen(
                                                 val finalIdx = kotlin.math.round(sliderAnim.value).toInt().coerceIn(minIdx, maxIdx)
                                                 isPillDragging = false
                                                 dragStretch = 0f
-                                                coroutineScope.launch {
-                                                    sliderAnim.animateTo(
-                                                        targetValue = finalIdx.toFloat(),
-                                                        animationSpec = spring(dampingRatio = 0.54f, stiffness = 340f)
-                                                    )
-                                                }
                                                 switchDockTab(finalIdx)
                                             }
                                         )
@@ -1149,8 +1150,14 @@ fun MainScreen(
                                     Text(
                                         text = "Home",
                                         color = if (isHomeActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
-                                        fontSize = 10.sp,
-                                        fontWeight = if (isHomeActive) FontWeight.SemiBold else FontWeight.Normal
+                                        fontSize = 11.sp,
+                                        lineHeight = 13.sp,
+                                        fontWeight = if (isHomeActive) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        softWrap = false,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 3.dp)
                                     )
                                 }
 
@@ -1179,8 +1186,14 @@ fun MainScreen(
                                     Text(
                                         text = "Search",
                                         color = if (isSearchActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
-                                        fontSize = 10.sp,
-                                        fontWeight = if (isSearchActive) FontWeight.SemiBold else FontWeight.Normal
+                                        fontSize = 11.sp,
+                                        lineHeight = 13.sp,
+                                        fontWeight = if (isSearchActive) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        softWrap = false,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 3.dp)
                                     )
                                 }
 
@@ -1207,9 +1220,14 @@ fun MainScreen(
                                     Text(
                                         text = "Your Library",
                                         color = if (isLibraryActive) (if (appColors.isLight) appColors.primaryAccent else Color.White) else appColors.onSurfaceVariant,
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
+                                        lineHeight = 13.sp,
                                         fontWeight = if (isLibraryActive) FontWeight.SemiBold else FontWeight.Normal,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        softWrap = false,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 3.dp)
                                     )
                                 }
                             }
@@ -1218,7 +1236,7 @@ fun MainScreen(
                         // Floating Liquid Glass '+' Action Button
                         Box(
                             modifier = Modifier
-                                .size(62.dp)
+                                .size(dockHeight.coerceAtMost(72.dp))
                                 .drawBackdrop(
                                     backdrop = glassBackdrop,
                                     shape = { CircleShape },
@@ -1280,7 +1298,6 @@ fun MainScreen(
             ) {
                 NowPlayingScreen(
                     viewModel = viewModel,
-                    hazeState = hazeState,
                     onOpenQueue = {
                         showNowPlaying = false
                         queueRadioInitialTab = QueueRadioTab.QUEUE
@@ -1378,6 +1395,7 @@ fun MainScreen(
                 containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF181818),
                 shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
                 scrimColor = Color.Black.copy(alpha = 0.55f),
+                contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
                 tonalElevation = 0.dp,
                 dragHandle = {
                     Box(
@@ -1394,8 +1412,7 @@ fun MainScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 28.dp),
+                        .responsiveSheetContent(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(

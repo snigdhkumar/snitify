@@ -10,13 +10,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import com.snitrix.snitify.ui.theme.AppDimens
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -195,8 +199,8 @@ fun SettingsMainStep(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 8.dp),
+                    .heightIn(min = AppDimens.TopBarMinHeight)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -243,8 +247,8 @@ fun SettingsMainStep(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 8.dp),
+                    .heightIn(min = AppDimens.TopBarMinHeight)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -400,6 +404,7 @@ fun SettingsMainStep(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(IntrinsicSize.Max)
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -407,7 +412,8 @@ fun SettingsMainStep(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(96.dp)
+                                .fillMaxHeight()
+                                .heightIn(min = AppDimens.QuickActionCardMinHeight)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(if (appColors.isLight) appColors.surfaceLowest else appColors.surfaceLow)
                                 .border(1.dp, appColors.divider, RoundedCornerShape(16.dp))
@@ -436,7 +442,8 @@ fun SettingsMainStep(
                                     color = appColors.onBackground,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
-                                    fontFamily = CircularSp
+                                    fontFamily = CircularSp,
+                                    textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
@@ -452,7 +459,8 @@ fun SettingsMainStep(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(96.dp)
+                                .fillMaxHeight()
+                                .heightIn(min = AppDimens.QuickActionCardMinHeight)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(if (appColors.isLight) appColors.surfaceLowest else appColors.surfaceLow)
                                 .border(1.dp, appColors.divider, RoundedCornerShape(16.dp))
@@ -481,7 +489,8 @@ fun SettingsMainStep(
                                     color = appColors.onBackground,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
-                                    fontFamily = CircularSp
+                                    fontFamily = CircularSp,
+                                    textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(

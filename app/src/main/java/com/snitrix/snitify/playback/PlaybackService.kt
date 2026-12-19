@@ -30,6 +30,11 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
+        // Metrolist Pattern: Instantly promote service to foreground FIRST in onCreate()
+        // before any ExoPlayer/SimpleCache setup or I/O to avoid 5-second OS ANR/kill on OEM ROMs
+        ensureForegroundChannelExists()
+        hasStartedForegroundInLifecycle = startForegroundSafely(createFallbackForegroundNotification())
+
         // Ensure PlaybackManager and its ExoPlayer/MediaSession exist even if the service is recreated
         PlaybackManager.init(applicationContext)
 
@@ -37,23 +42,13 @@ class PlaybackService : MediaSessionService() {
             object : MediaSessionService.Listener {
                 override fun onForegroundServiceStartNotAllowedException() {
                     Timber.tag(TAG).w("Foreground service start denied by OS while resuming in background")
-                    ensureForegroundChannelExists()
-                    val notification = latestMediaNotification ?: if (!hasStartedForegroundInLifecycle) {
-                        createFallbackForegroundNotification()
-                    } else {
-                        null
-                    }
-                    if (notification != null) {
-                        startForegroundSafely(notification)
+                    // Do not recursively retry startForeground() — OS explicitly denied it.
+                    if (!hasStartedForegroundInLifecycle && !PlaybackManager.isPlaying()) {
+                        runCatching { stopSelf() }
                     }
                 }
             }
         )
-
-        // Metrolist Pattern: Instantly promote service to foreground on onCreate()
-        // before any ExoPlayer setup or I/O to avoid 5-second OS ANR/kill on OEM ROMs (Realme, Oppo, Vivo, Xiaomi)
-        ensureForegroundChannelExists()
-        hasStartedForegroundInLifecycle = startForegroundSafely(createFallbackForegroundNotification())
 
         val defaultProvider = DefaultMediaNotificationProvider.Builder(this)
             .setNotificationId(NOTIFICATION_ID)
@@ -110,14 +105,25 @@ class PlaybackService : MediaSessionService() {
         ensureForegroundChannelExists()
         when (intent?.action) {
             ACTION_STOP_SERVICE -> {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-                nm.cancel(NOTIFICATION_ID)
+                val forceStop = intent.getBooleanExtra(EXTRA_FORCE_STOP, false)
+                if (!forceStop && PlaybackManager.shouldKeepServiceAlive()) {
+                    Timber.tag(TAG).d("Ignoring stale ACTION_STOP_SERVICE while playback is active/resolving")
+                    return super.onStartCommand(intent, flags, startId)
+                }
+                runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+                runCatching {
+                    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                    nm.cancel(NOTIFICATION_ID)
+                }
                 stopSelf()
                 return START_NOT_STICKY
             }
             ACTION_DETACH_FOREGROUND -> {
-                stopForeground(STOP_FOREGROUND_DETACH)
+                if (PlaybackManager.shouldKeepServiceAlive() && (PlaybackManager.isPlayRequested || PlaybackManager.isPlaying())) {
+                    Timber.tag(TAG).d("Ignoring stale ACTION_DETACH_FOREGROUND while playback is requested")
+                    return super.onStartCommand(intent, flags, startId)
+                }
+                runCatching { stopForeground(STOP_FOREGROUND_DETACH) }
                 return START_NOT_STICKY
             }
         }
@@ -133,11 +139,17 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (!PlaybackManager.isPlaying()) {
+        if (!PlaybackManager.shouldKeepServiceAlive()) {
             PlaybackManager.stopPlaybackAndService()
             stopSelf()
         }
         super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Timber.tag(TAG).w("PlaybackService onTimeout called (fgsType=$fgsType)")
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        stopSelf(startId)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
@@ -174,9 +186,9 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Playing Music")
-            .setContentText("Snitify playback active")
-            .setSmallIcon(R.drawable.ic_download)
+            .setContentTitle(PlaybackManager.notifTitle.ifBlank { "Snitify" })
+            .setContentText(PlaybackManager.notifArtist.ifBlank { "Playback active" })
+            .setSmallIcon(R.drawable.encore_icon_track_24)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -208,5 +220,6 @@ class PlaybackService : MediaSessionService() {
         const val ACTION_PROMOTE_FOREGROUND = "com.snitrix.snitify.PROMOTE_FOREGROUND"
         const val ACTION_STOP_SERVICE = "com.snitrix.snitify.STOP_PLAYBACK_SERVICE"
         const val ACTION_DETACH_FOREGROUND = "com.snitrix.snitify.DETACH_FOREGROUND"
+        const val EXTRA_FORCE_STOP = "com.snitrix.snitify.EXTRA_FORCE_STOP"
     }
 }

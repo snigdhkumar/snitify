@@ -2381,7 +2381,7 @@ class MusicViewModel(
     }
     override fun onCleared() {
         super.onCleared()
-        if (!PlaybackManager.isPlaying() && !PlaybackManager.hasPlayableMedia()) {
+        if (!PlaybackManager.shouldKeepServiceAlive()) {
             PlaybackManager.release()
         }
     }

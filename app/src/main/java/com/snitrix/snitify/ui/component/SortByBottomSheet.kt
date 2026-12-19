@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.snitrix.snitify.ui.theme.BackgroundBlack
 import com.snitrix.snitify.ui.theme.LocalAppThemeColors
 import com.snitrix.snitify.ui.theme.TextPrimary
+import com.snitrix.snitify.ui.theme.responsiveSheetContent
 
 data class SortOptionItem(
     val key: String,
@@ -76,7 +77,7 @@ fun SortByBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 32.dp)
+                .responsiveSheetContent(horizontalPadding = 0.dp)
         ) {
             Text(
                 text = "Sort by",

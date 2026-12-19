@@ -8,15 +8,18 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import com.snitrix.snitify.ui.theme.LocalAppThemeColors
 
 /**
  * Ensures that a Compose ModalBottomSheet renders completely edge-to-edge
  * with a fully transparent status bar and navigation bar, preventing the
- * upper status bar / taskbar from turning solid black.
+ * upper status bar / taskbar from turning solid black while matching
+ * navigation bar icon contrast to the active sheet theme.
  */
 @Composable
 fun TransparentDialogSystemBars() {
     val view = LocalView.current
+    val isLight = LocalAppThemeColors.current.isLight
     SideEffect {
         var current: Any? = view
         var window: Window? = null
@@ -44,8 +47,9 @@ fun TransparentDialogSystemBars() {
             win.statusBarColor = android.graphics.Color.TRANSPARENT
             win.navigationBarColor = android.graphics.Color.TRANSPARENT
             val controller = WindowCompat.getInsetsController(win, win.decorView)
+            // Status bar sits over the dark modal scrim; nav bar sits over the sheet surface itself.
             controller.isAppearanceLightStatusBars = false
-            controller.isAppearanceLightNavigationBars = false
+            controller.isAppearanceLightNavigationBars = isLight
         }
     }
 }

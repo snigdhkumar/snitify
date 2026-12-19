@@ -30,6 +30,7 @@ class SnitrixApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        com.snitrix.snitify.utils.CrashLogger.install(this)
         if (BuildConfig.DEBUG) {
             Timber.plant(Timber.DebugTree())
         }

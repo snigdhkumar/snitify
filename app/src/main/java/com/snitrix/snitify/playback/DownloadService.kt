@@ -34,7 +34,11 @@ class DownloadService : Service() {
     private var isObserving = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        if (intent == null) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        when (intent.action) {
             ACTION_CANCEL_DOWNLOAD -> {
                 val songId = intent.getStringExtra(EXTRA_SONG_ID)
                 if (songId != null) {
@@ -44,18 +48,22 @@ class DownloadService : Service() {
                     it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.PENDING
                 }
                 if (remaining == 0) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-                    nm.cancel(NOTIFICATION_ID)
+                    runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+                    runCatching {
+                        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                        nm.cancel(NOTIFICATION_ID)
+                    }
                     stopSelf()
                     return START_NOT_STICKY
                 }
             }
             ACTION_CANCEL_ALL_DOWNLOADS -> {
                 DownloadManager.cancelAllDownloads(this)
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-                nm.cancel(NOTIFICATION_ID)
+                runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+                runCatching {
+                    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                    nm.cancel(NOTIFICATION_ID)
+                }
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -98,17 +106,15 @@ class DownloadService : Service() {
                 startForeground(
                     NOTIFICATION_ID,
                     notification,
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                    } else {
-                        0
-                    }
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
                 )
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
         } catch (e: Exception) {
             timber.log.Timber.e(e, "Failed to start foreground download service")
+            stopSelf(startId)
+            return START_NOT_STICKY
         }
 
         if (isObserving) return START_NOT_STICKY
@@ -189,7 +195,16 @@ class DownloadService : Service() {
             }
         }
 
-        return START_STICKY
+        return START_NOT_STICKY
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        timber.log.Timber.w("DownloadService onTimeout called (fgsType=$fgsType)")
+        runCatching {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        }
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        stopSelf(startId)
     }
 
     override fun onDestroy() {
@@ -223,10 +238,14 @@ class DownloadService : Service() {
 
         fun startService(context: Context) {
             val intent = Intent(context, DownloadService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (e: Exception) {
+                timber.log.Timber.e(e, "Failed to start DownloadService")
             }
         }
     }

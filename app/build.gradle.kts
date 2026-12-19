@@ -35,6 +35,10 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("release")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             optimization {
                 enable = true
             }
@@ -63,7 +67,6 @@ dependencies {
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.timber)
     implementation(libs.coil.compose)
-    implementation(libs.haze)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     coreLibraryDesugaring(libs.desugaring)

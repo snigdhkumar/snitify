@@ -15,10 +15,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import com.snitrix.snitify.ui.theme.AppDimens
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -429,11 +432,12 @@ fun SaveToPlaylistBottomSheet(
             ) {
                 Box(
                     modifier = Modifier
-                        .height(48.dp)
-                        .width(140.dp)
+                        .heightIn(min = AppDimens.ButtonMinHeight)
+                        .widthIn(min = 140.dp)
                         .clip(CircleShape)
                         .background(SpotifyGreen)
-                        .clickable(onClick = onDismiss),
+                        .clickable(onClick = onDismiss)
+                        .padding(horizontal = 24.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(

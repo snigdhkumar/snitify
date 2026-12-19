@@ -85,24 +85,31 @@ class MainActivity : ComponentActivity() {
             onboardingViewModel.isOnboardingFinished.value == null
         }
         splashScreen.setOnExitAnimationListener { provider ->
-            val iconStart = provider.iconAnimationStartMillis
-            val remainingMs = if (iconStart > 0L) {
-                (iconStart + 920L - System.currentTimeMillis()).coerceIn(0L, 920L)
-            } else {
-                0L
-            }
-            provider.view.animate()
-                .alpha(0f)
-                .scaleX(1.02f)
-                .scaleY(1.02f)
-                .setStartDelay(remainingMs)
-                .setDuration(60L)
-                .withEndAction {
-                    provider.remove()
-                    applySystemBarAppearance()
-                    PlaybackManager.init(this@MainActivity)
+            runCatching {
+                val iconStart = provider.iconAnimationStartMillis
+                val remainingMs = if (iconStart > 0L) {
+                    (iconStart + 920L - System.currentTimeMillis()).coerceIn(0L, 920L)
+                } else {
+                    0L
                 }
-                .start()
+                provider.view.animate()
+                    .alpha(0f)
+                    .scaleX(1.02f)
+                    .scaleY(1.02f)
+                    .setStartDelay(remainingMs)
+                    .setDuration(60L)
+                    .withEndAction {
+                        runCatching { provider.remove() }
+                        if (!isFinishing && !isDestroyed) {
+                            runCatching { applySystemBarAppearance() }
+                        }
+                        PlaybackManager.init(applicationContext)
+                    }
+                    .start()
+            }.onFailure {
+                runCatching { provider.remove() }
+                PlaybackManager.init(applicationContext)
+            }
         }
 
         super.onCreate(savedInstanceState)
@@ -210,7 +217,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        if (!isChangingConfigurations && !PlaybackManager.isPlaying() && !PlaybackManager.hasPlayableMedia()) {
+        if (!isChangingConfigurations && !PlaybackManager.shouldKeepServiceAlive()) {
             PlaybackManager.release()
         }
     }

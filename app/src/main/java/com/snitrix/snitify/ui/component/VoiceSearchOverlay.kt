@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -372,7 +374,8 @@ fun VoiceSearchOverlay(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(top = 56.dp, start = 4.dp, end = 4.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 36.dp, start = 4.dp, end = 4.dp)
             ) {
                 Text(
                     text = liveTranscript.ifBlank { statusMessage },
@@ -388,7 +391,7 @@ fun VoiceSearchOverlay(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 36.dp),
+                    .padding(top = 12.dp, bottom = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(

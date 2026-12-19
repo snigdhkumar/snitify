@@ -43,22 +43,40 @@ object CacheManager {
     }
 
     @Synchronized
-    fun getCache(context: Context): SimpleCache {
+    fun getCache(context: Context): SimpleCache? {
         return simpleCache ?: run {
-            val cacheDir = File(context.cacheDir, "exoplayer_cache").also { it.mkdirs() }
-            val evictor = LeastRecentlyUsedCacheEvictor(CACHE_SIZE)
-            val databaseProvider = StandaloneDatabaseProvider(context)
-            SimpleCache(cacheDir, evictor, databaseProvider).also {
-                simpleCache = it
+            val appCtx = context.applicationContext
+            val cacheDir = File(appCtx.cacheDir, "exoplayer_cache")
+            try {
+                cacheDir.mkdirs()
+                val evictor = LeastRecentlyUsedCacheEvictor(CACHE_SIZE)
+                val databaseProvider = StandaloneDatabaseProvider(appCtx)
+                SimpleCache(cacheDir, evictor, databaseProvider).also {
+                    simpleCache = it
+                }
+            } catch (e: Exception) {
+                Timber.tag(TAG).e(e, "SimpleCache open failed — wiping corrupted cache and retrying once")
+                try {
+                    cacheDir.deleteRecursively()
+                    cacheDir.mkdirs()
+                    val evictor = LeastRecentlyUsedCacheEvictor(CACHE_SIZE)
+                    val databaseProvider = StandaloneDatabaseProvider(appCtx)
+                    SimpleCache(cacheDir, evictor, databaseProvider).also {
+                        simpleCache = it
+                    }
+                } catch (retryError: Exception) {
+                    Timber.tag(TAG).e(retryError, "SimpleCache retry failed — falling back to uncached playback")
+                    null
+                }
             }
         }
     }
 
-    fun getCacheDataSourceFactory(context: Context): CacheDataSource.Factory {
-        val cache = getCache(context)
+    fun getCacheDataSourceFactory(context: Context): androidx.media3.datasource.DataSource.Factory {
         val httpFactory = OkHttpDataSource.Factory(streamHttpClient)
             .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
         val defaultDataSourceFactory = androidx.media3.datasource.DefaultDataSource.Factory(context, httpFactory)
+        val cache = getCache(context) ?: return defaultDataSourceFactory
         return CacheDataSource.Factory()
             .setCache(cache)
             .setUpstreamDataSourceFactory(defaultDataSourceFactory)
@@ -99,7 +117,7 @@ object CacheManager {
             ).getOrNull()
 
             val streamUrl = playbackData?.streamUrl ?: return
-            val cache = getCache(context)
+            val cache = getCache(context) ?: return
             val httpFactory = OkHttpDataSource.Factory(streamHttpClient)
                 .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
             val dataSource = CacheDataSource.Factory()

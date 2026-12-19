@@ -161,7 +161,7 @@ fun DataSavingAndOfflineScreen(
                         coroutineScope.launch(Dispatchers.IO) {
                             try {
                                 val cache = CacheManager.getCache(context)
-                                cache.keys.forEach { key ->
+                                cache?.keys?.toList()?.forEach { key ->
                                     try { cache.removeResource(key) } catch (_: Exception) {}
                                 }
                                 val cacheDir = File(context.cacheDir, "exoplayer_cache")

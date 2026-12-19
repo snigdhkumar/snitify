@@ -65,10 +65,10 @@ interface HighlightStyle {
             runtimeShaderCache: RuntimeShaderCache
         ): RuntimeShader? {
             return if (isRuntimeShaderSupported()) {
-                runtimeShaderCache.obtainRuntimeShader(
+                runtimeShaderCache.obtainRuntimeShaderOrNull(
                     "Default",
                     DefaultHighlightShaderString
-                ).apply {
+                )?.apply {
                     val w = size.width
                     val h = size.height
                     setFloatUniform("halfSize", w * 0.5f, h * 0.5f)
@@ -99,10 +99,10 @@ interface HighlightStyle {
             runtimeShaderCache: RuntimeShaderCache
         ): RuntimeShader? {
             return if (isRuntimeShaderSupported()) {
-                runtimeShaderCache.obtainRuntimeShader(
+                runtimeShaderCache.obtainRuntimeShaderOrNull(
                     "Ambient",
                     AmbientHighlightShaderString
-                ).apply {
+                )?.apply {
                     val w = size.width
                     val h = size.height
                     setFloatUniform("halfSize", w * 0.5f, h * 0.5f)

@@ -10,9 +10,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import com.snitrix.snitify.ui.theme.AppDimens
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -71,9 +76,11 @@ fun ImportProgressDialog(
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
+                    .widthIn(max = AppDimens.DialogMaxWidth)
                     .clip(RoundedCornerShape(20.dp))
                     .background(if (appColors.isLight) appColors.surfaceLowest else BackgroundBlack)
                     .border(1.dp, if (appColors.isLight) appColors.divider else GlassBorder, RoundedCornerShape(20.dp))
+                    .verticalScroll(rememberScrollState())
                     .padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -180,7 +187,7 @@ fun ImportProgressDialog(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(44.dp)
+                            .heightIn(min = 44.dp)
                     ) {
                         Text("Cancel Import", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     }

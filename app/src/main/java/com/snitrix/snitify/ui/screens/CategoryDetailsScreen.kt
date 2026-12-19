@@ -32,7 +32,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import com.snitrix.snitify.ui.theme.AppDimens
+import com.snitrix.snitify.ui.theme.responsiveSheetContent
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -401,7 +404,7 @@ fun CategoryDetailsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .height(56.dp)
+                    .heightIn(min = AppDimens.TopBarMinHeight)
                     .zIndex(10f)
                     .background(
                         if (isSearchInListActive || collapseFraction > 0.6f) appColors.background.copy(alpha = if (isSearchInListActive) 0.95f else (collapseFraction - 0.6f) * 2.5f)
@@ -412,8 +415,8 @@ fun CategoryDetailsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp)
-                            .padding(horizontal = 8.dp),
+                            .heightIn(min = AppDimens.TopBarMinHeight)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = {
@@ -476,8 +479,8 @@ fun CategoryDetailsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp)
-                            .padding(horizontal = 12.dp),
+                            .heightIn(min = AppDimens.TopBarMinHeight)
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val barGlassBg = if (appColors.isLight) appColors.surface else Color.White.copy(alpha = 0.11f)
@@ -518,7 +521,7 @@ fun CategoryDetailsScreen(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(38.dp)
+                                    .heightIn(min = AppDimens.CompactSearchPillMinHeight)
                                     .clip(CircleShape)
                                     .background(if (appColors.isLight) appColors.surfaceLowest else Color.White.copy(alpha = 0.10f))
                                     .border(1.dp, barGlassBorder, CircleShape)
@@ -527,7 +530,7 @@ fun CategoryDetailsScreen(
                                         savedScrollOffset = lazyListState.firstVisibleItemScrollOffset
                                         isSearchInListActive = true
                                     }
-                                    .padding(horizontal = 14.dp),
+                                    .padding(horizontal = 14.dp, vertical = 7.dp),
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1082,7 +1085,8 @@ fun CategoryDetailsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                        .responsiveSheetContent()
+                        .padding(top = 8.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1128,7 +1132,8 @@ fun CategoryDetailsScreen(
                                 text = if (categoryType == CategoryType.FAVORITES) "${rawSongs.size} songs" else "$subtitle • ${rawSongs.size} songs",
                                 color = appColors.onSurfaceVariant,
                                 fontSize = 13.sp,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -1246,7 +1251,7 @@ fun CategoryDetailsScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
             }
         }

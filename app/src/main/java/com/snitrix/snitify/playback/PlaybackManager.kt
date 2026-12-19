@@ -192,19 +192,37 @@ object PlaybackManager {
     }
 
     private var wakeLock: android.os.PowerManager.WakeLock? = null
+    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
     private val streamUrlCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    @Volatile private var fadeGeneration: Int = 0
 
     private fun acquireWakeLock(context: Context) {
         try {
+            val appCtx = context.applicationContext
             if (wakeLock == null) {
-                val pm = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                val pm = appCtx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
                 wakeLock = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "Snitify:PlaybackStreamLock")
             }
             if (wakeLock?.isHeld == false) {
-                wakeLock?.acquire(30000L) // 30s timeout
+                wakeLock?.acquire(60_000L) // 60s timeout
+            }
+            if (wifiLock == null) {
+                val wm = appCtx.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    @Suppress("DEPRECATION")
+                    android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                wifiLock = wm?.createWifiLock(mode, "Snitify:PlaybackWifiLock")?.apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (wifiLock?.isHeld == false) {
+                wifiLock?.acquire()
             }
         } catch (e: Exception) {
-            Timber.tag(TAG).e(e, "Failed to acquire wake lock")
+            Timber.tag(TAG).e(e, "Failed to acquire wake/wifi lock")
         }
     }
 
@@ -215,6 +233,13 @@ object PlaybackManager {
             }
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Failed to release wake lock")
+        }
+        try {
+            if (wifiLock?.isHeld == true) {
+                wifiLock?.release()
+            }
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Failed to release wifi lock")
         }
     }
 
@@ -241,6 +266,13 @@ object PlaybackManager {
         }
     }
 
+    private var streamRetryCount: Int = 0
+    private const val MAX_STREAM_RETRIES = 2
+
+    fun shouldKeepServiceAlive(): Boolean {
+        return isPlayRequested || isResolvingUrl || isPlaying() || hasPlayableMedia()
+    }
+
     private fun startPlaybackService(promoteForeground: Boolean = false) {
         val ctx = appContext ?: return
         val intent = Intent(ctx, PlaybackService::class.java).apply {
@@ -251,25 +283,38 @@ object PlaybackManager {
         try {
             androidx.core.content.ContextCompat.startForegroundService(ctx, intent)
         } catch (e: Exception) {
-            Timber.tag(TAG).e(e, "Failed to start PlaybackService")
+            // Android 12+ may deny FGS launch from background; try plain startService if allowed
+            Timber.tag(TAG).e(e, "Failed to start PlaybackService in foreground")
+            runCatching { ctx.startService(intent) }
         }
     }
 
-    private fun stopPlaybackService() {
+    private fun stopPlaybackService(force: Boolean = false) {
         val ctx = appContext ?: return
+        if (!force && (isPlayRequested || isResolvingUrl)) {
+            Timber.tag(TAG).d("Skipping stopPlaybackService: playback still requested/resolving")
+            return
+        }
         val intent = Intent(ctx, PlaybackService::class.java).apply {
             action = PlaybackService.ACTION_STOP_SERVICE
+            putExtra(PlaybackService.EXTRA_FORCE_STOP, force)
         }
         try {
             ctx.startService(intent)
         } catch (_: Exception) {
-            ctx.stopService(Intent(ctx, PlaybackService::class.java))
+            runCatching { ctx.stopService(Intent(ctx, PlaybackService::class.java)) }
         }
-        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
-        nm?.cancel(PlaybackService.NOTIFICATION_ID)
+        runCatching {
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+            nm?.cancel(PlaybackService.NOTIFICATION_ID)
+        }
     }
 
     private fun detachPlaybackForeground() {
+        if (isPlayRequested || isResolvingUrl) {
+            Timber.tag(TAG).d("Skipping detachPlaybackForeground: playback still requested/resolving")
+            return
+        }
         val ctx = appContext ?: return
         val intent = Intent(ctx, PlaybackService::class.java).apply {
             action = PlaybackService.ACTION_DETACH_FOREGROUND
@@ -310,14 +355,19 @@ object PlaybackManager {
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         if (isPlaying) {
                             isPlayRequested = true
+                            streamRetryCount = 0
                             startProgressPolling()
                             startPlaybackService(promoteForeground = false)
                         } else {
                             stopProgressPolling()
-                            if (playbackState == Player.STATE_IDLE) {
-                                stopPlaybackService()
-                            } else {
-                                detachPlaybackForeground()
+                            // Never strip/stop foreground service during track transitions,
+                            // URL resolution, or buffering — OEM ROMs will kill the app immediately.
+                            if (!isPlayRequested && !isResolvingUrl) {
+                                if (playbackState == Player.STATE_IDLE) {
+                                    stopPlaybackService()
+                                } else {
+                                    detachPlaybackForeground()
+                                }
                             }
                         }
                         notifyStateChange()
@@ -344,19 +394,27 @@ object PlaybackManager {
                         Timber.tag(TAG).e(error, "ExoPlayer error (code=${error.errorCode}): ${error.message}")
                         val retryId = lastRequestedSongId
                         val ctx = appContext
-                        if (!hasRetriedCurrentStream && retryId != null && ctx != null && lastLocalPath == null && isPlayRequested) {
-                            hasRetriedCurrentStream = true
+                        if (streamRetryCount < MAX_STREAM_RETRIES && retryId != null && ctx != null && lastLocalPath == null && isPlayRequested) {
+                            val attempt = ++streamRetryCount
+                            val backoffMs = if (attempt == 1) 1_000L else 2_500L
                             val savedPosition = currentPosition.coerceAtLeast(0L)
                             streamUrlCache.remove(retryId)
-                            Timber.tag(TAG).i("Attempting stream recovery for $retryId at ${savedPosition}ms")
-                            scope.launch(Dispatchers.Main) {
-                                pendingSeekPositionMs = savedPosition
-                                play(ctx, retryId, lastLocalPath, lastTitle, lastArtist, lastArtUrl)
+                            Timber.tag(TAG).i("Attempting stream recovery ($attempt/$MAX_STREAM_RETRIES) for $retryId at ${savedPosition}ms in ${backoffMs}ms")
+                            playJob?.cancel()
+                            playJob = scope.launch(Dispatchers.Main) {
+                                delay(backoffMs)
+                                if (isPlayRequested && lastRequestedSongId == retryId) {
+                                    pendingSeekPositionMs = savedPosition
+                                    play(ctx, retryId, lastLocalPath, lastTitle, lastArtist, lastArtUrl)
+                                }
                             }
                             return
                         }
+                        streamRetryCount = 0
                         scope.launch(Dispatchers.Main) {
-                            trackEndedListener?.invoke()
+                            if (isPlayRequested) {
+                                trackEndedListener?.invoke()
+                            }
                         }
                     }
                 })
@@ -483,13 +541,14 @@ object PlaybackManager {
     fun play(context: Context, videoId: String, localPath: String? = null, title: String? = null, artist: String? = null, artUrl: String? = null) {
         init(context)
         DatabaseManager.init(context)
-        startPlaybackService(promoteForeground = true)
-
+        fadeGeneration++
         isPlayRequested = true
+        isResolvingUrl = false
         if (videoId != lastRequestedSongId) {
             pendingSeekPositionMs = null
             lastRequestedSongId = videoId
             hasRetriedCurrentStream = false
+            streamRetryCount = 0
         }
         lastLocalPath = localPath
         lastTitle = title
@@ -500,11 +559,10 @@ object PlaybackManager {
         if (artist != null) notifArtist = artist
         if (artUrl != null) notifArtUrl = artUrl
 
+        startPlaybackService(promoteForeground = true)
+
         // Ensure full volume in case fadeAndStop or ducking ran previously
         exoPlayer?.volume = 1.0f
-
-        // Stop current audio immediately and notify state
-        exoPlayer?.stop()
 
         // Check if explicit local path is provided (for device media)
         if (localPath != null && (localPath.startsWith("/") || localPath.startsWith("content://") || java.io.File(localPath).exists())) {
@@ -541,6 +599,8 @@ object PlaybackManager {
             return
         }
 
+        // Pause current audio without calling stop() -> STATE_IDLE so foreground protection never drops
+        exoPlayer?.pause()
         isResolvingUrl = true
         notifyStateChange()
 
@@ -549,8 +609,8 @@ object PlaybackManager {
 
         playJob = scope.launch {
             acquireWakeLock(context)
-            val streamUrl = withContext(Dispatchers.IO) {
-                try {
+            val streamUrl = try {
+                withContext(Dispatchers.IO) {
                     var resolvedId = videoId
                     var resolvedArtUrl = artUrl
 
@@ -577,36 +637,58 @@ object PlaybackManager {
                         }
                     }
 
-                    val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-                    val playbackData = YTPlayerUtils.playerResponseForPlayback(
-                        videoId = resolvedId,
-                        audioQuality = getPreferredAudioQuality(context),
-                        connectivityManager = connectivityManager,
-                        contentHints = ContentHints()
-                    ).getOrThrow()
-
-                    playbackData.streamUrl
-                } catch (e: Exception) {
-                    Timber.tag(TAG).e(e, "Failed to resolve stream URL for playback")
-                    null
+                    val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                    var resolvedUrl: String? = null
+                    val maxAttempts = 3 // initial attempt + 2 transient retries for Wi-Fi <-> 4G handoffs
+                    for (attempt in 1..maxAttempts) {
+                        try {
+                            if (connectivityManager == null) {
+                                throw IllegalStateException("ConnectivityManager unavailable")
+                            }
+                            val playbackData = YTPlayerUtils.playerResponseForPlayback(
+                                videoId = resolvedId,
+                                audioQuality = getPreferredAudioQuality(context),
+                                connectivityManager = connectivityManager,
+                                contentHints = ContentHints()
+                            ).getOrThrow()
+                            resolvedUrl = playbackData.streamUrl
+                            break
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Timber.tag(TAG).w(e, "Stream URL resolution attempt $attempt/$maxAttempts failed for $resolvedId")
+                            if (attempt < maxAttempts) {
+                                delay(if (attempt == 1) 1_200L else 2_500L)
+                            }
+                        }
+                    }
+                    resolvedUrl
                 }
+            } finally {
+                releaseWakeLock()
             }
 
-            releaseWakeLock()
             isResolvingUrl = false
+            if (!isPlayRequested || lastRequestedSongId != videoId) {
+                notifyStateChange()
+                return@launch
+            }
             if (streamUrl != null) {
                 lastStreamResolvedAtMs = System.currentTimeMillis()
+                streamRetryCount = 0
                 val item = createMediaItem(videoId, localPath, title, artist, notifArtUrl, Uri.parse(streamUrl))
                 playMediaItem(item)
             } else {
-                exoPlayer?.stop()
-                exoPlayer?.clearMediaItems()
                 notifyStateChange()
-                if (isPlayRequested) {
-                    withContext(Dispatchers.Main) {
-                        android.widget.Toast.makeText(context, "Playback failed. Please check your internet connection.", android.widget.Toast.LENGTH_LONG).show()
-                    }
+                runCatching {
+                    android.widget.Toast.makeText(
+                        context.applicationContext,
+                        "Couldn't load track — skipping...",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
                 }
+                // Advance cleanly instead of clearing media items and killing the background queue
+                trackEndedListener?.invoke()
             }
         }
     }
@@ -626,6 +708,7 @@ object PlaybackManager {
     fun resume() {
         val player = exoPlayer ?: return
         val ctx = appContext
+        fadeGeneration++
         isPlayRequested = true
         if (player.volume < 1f) {
             player.volume = 1f
@@ -634,17 +717,19 @@ object PlaybackManager {
         // does not silence audio output when resuming from lock screen or background.
         startPlaybackService(promoteForeground = true)
 
+        val retryId = lastRequestedSongId
         val streamAgeMs = if (lastStreamResolvedAtMs > 0L) System.currentTimeMillis() - lastStreamResolvedAtMs else 0L
-        val isRemoteStream = lastLocalPath == null && lastRequestedSongId != null &&
-            DatabaseManager.getDownloadPath(lastRequestedSongId!!) == null
+        val isRemoteStream = lastLocalPath == null && retryId != null &&
+            DatabaseManager.getDownloadPath(retryId) == null
         val isUrlLikelyExpired = isRemoteStream && streamAgeMs > 4 * 60 * 60 * 1000L
 
-        if ((player.playbackState == Player.STATE_IDLE || isUrlLikelyExpired) && ctx != null && lastRequestedSongId != null) {
+        if ((player.playbackState == Player.STATE_IDLE || isUrlLikelyExpired) && ctx != null && retryId != null) {
             val savedPosition = player.currentPosition.coerceAtLeast(0L)
             pendingSeekPositionMs = savedPosition
-            streamUrlCache.remove(lastRequestedSongId)
+            streamUrlCache.remove(retryId)
             hasRetriedCurrentStream = false
-            play(ctx, lastRequestedSongId!!, lastLocalPath, lastTitle, lastArtist, lastArtUrl)
+            streamRetryCount = 0
+            play(ctx, retryId, lastLocalPath, lastTitle, lastArtist, lastArtUrl)
             return
         }
 
@@ -746,6 +831,7 @@ object PlaybackManager {
     }
 
     fun fadeAndStop(onComplete: () -> Unit) {
+        val gen = ++fadeGeneration
         scope.launch {
             val player = exoPlayer ?: run {
                 onComplete()
@@ -755,8 +841,16 @@ object PlaybackManager {
             val steps = 10
             val delayPerStep = 35L
             for (i in steps downTo 0) {
+                if (fadeGeneration != gen) {
+                    player.volume = startVolume
+                    return@launch
+                }
                 player.volume = startVolume * (i.toFloat() / steps)
                 delay(delayPerStep)
+            }
+            if (fadeGeneration != gen) {
+                player.volume = startVolume
+                return@launch
             }
             stopPlaybackAndService()
             player.volume = startVolume
@@ -765,22 +859,29 @@ object PlaybackManager {
     }
 
     fun stopPlaybackAndService() {
+        fadeGeneration++
         isPlayRequested = false
         pendingSeekPositionMs = null
         lastRequestedSongId = null
+        streamRetryCount = 0
         playJob?.cancel()
         playJob = null
         isResolvingUrl = false
         releaseWakeLock()
         exoPlayer?.stop()
         exoPlayer?.clearMediaItems()
-        stopPlaybackService()
+        stopPlaybackService(force = true)
         notifyStateChange()
     }
 
     fun release() {
+        fadeGeneration++
+        isPlayRequested = false
+        isResolvingUrl = false
         progressJob?.cancel()
-        stopPlaybackService()
+        playJob?.cancel()
+        releaseWakeLock()
+        stopPlaybackService(force = true)
         mediaSession?.release()
         mediaSession = null
         loudnessEnhancer?.release()

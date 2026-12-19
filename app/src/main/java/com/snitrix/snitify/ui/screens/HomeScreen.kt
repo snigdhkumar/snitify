@@ -5,6 +5,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -84,7 +87,9 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.snitrix.snitify.R
 import com.snitrix.snitify.data.model.Song
+import com.snitrix.snitify.ui.theme.AppDimens
 import com.snitrix.snitify.ui.theme.GlassBorder
+import com.snitrix.snitify.ui.theme.responsiveSheetContent
 import com.snitrix.snitify.ui.theme.GlassSurface
 import com.snitrix.snitify.ui.theme.LocalAppThemeColors
 import com.snitrix.snitify.ui.theme.SpotifyBlack
@@ -261,26 +266,11 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                var chipDragOffset by remember { mutableStateOf(0f) }
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .pointerInput(Unit) {
-                            detectHorizontalDragGestures(
-                                onDragEnd = {
-                                    if (chipDragOffset > 28f && selectedFilterChip == "All") {
-                                        selectedFilterChip = "Music"
-                                    } else if (chipDragOffset < -28f && selectedFilterChip == "Music") {
-                                        selectedFilterChip = "All"
-                                    }
-                                    chipDragOffset = 0f
-                                },
-                                onHorizontalDrag = { _, dragAmount ->
-                                    chipDragOffset += dragAmount
-                                }
-                            )
-                        },
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     listOf("All", "Music", "Podcasts").forEach { chip ->
@@ -306,15 +296,15 @@ fun HomeScreen(
                         )
                         Box(
                             modifier = Modifier
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(18.dp))
+                                .heightIn(min = AppDimens.HomeFilterChipMinHeight)
+                                .clip(RoundedCornerShape(percent = 50))
                                 .background(pillBg)
                                 .then(
                                     if (!isSelected) {
                                         Modifier.border(
                                             1.dp,
                                             if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.08f),
-                                            RoundedCornerShape(18.dp)
+                                            RoundedCornerShape(percent = 50)
                                         )
                                     } else Modifier
                                 )
@@ -325,40 +315,57 @@ fun HomeScreen(
                                         selectedFilterChip = chip
                                     }
                                 }
-                                .padding(horizontal = 16.dp),
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = chip,
                                 color = pillTextColor,
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
 
+                Spacer(modifier = Modifier.width(4.dp))
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.encore_icon_notifications_24),
-                        contentDescription = "Notifications",
-                        tint = appColors.onBackground,
+                    Box(
                         modifier = Modifier
-                            .size(22.dp)
-                            .clickable { onOpenNotifications() }
-                    )
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .clickable { onOpenNotifications() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.encore_icon_notifications_24),
+                            contentDescription = "Notifications",
+                            tint = appColors.onBackground,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
 
-                    Icon(
-                        painter = painterResource(id = R.drawable.encore_icon_gears_24),
-                        contentDescription = "Settings",
-                        tint = appColors.onBackground,
+                    Box(
                         modifier = Modifier
-                            .size(22.dp)
-                            .clickable { onOpenSettings() }
-                    )
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .clickable { onOpenSettings() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.encore_icon_gears_24),
+                            contentDescription = "Settings",
+                            tint = appColors.onBackground,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
 
@@ -574,8 +581,8 @@ fun HomeScreen(
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(106.dp),
-                                        verticalArrangement = Arrangement.SpaceBetween
+                                            .heightIn(min = 106.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
                                     ) {
                                         Column {
                                             Text(
@@ -634,8 +641,8 @@ fun HomeScreen(
                                             }
                                             Row(
                                                 modifier = Modifier
-                                                    .height(36.dp)
-                                                    .clip(RoundedCornerShape(18.dp))
+                                                    .heightIn(min = AppDimens.HomeFilterChipMinHeight)
+                                                    .clip(RoundedCornerShape(percent = 50))
                                                     .background(appColors.primaryAccent)
                                                     .clickable {
                                                         if (isFeaturedCurrent) {
@@ -650,7 +657,7 @@ fun HomeScreen(
                                                             )
                                                         }
                                                     }
-                                                    .padding(horizontal = 16.dp),
+                                                    .padding(horizontal = 16.dp, vertical = 6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
@@ -875,7 +882,7 @@ fun HomeScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(120.dp)
+                                    .heightIn(min = 120.dp)
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(if (appColors.isLight) appColors.surface else Color(0xFF181818))
                                     .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(16.dp))
@@ -1028,7 +1035,7 @@ fun HomeScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(100.dp)
+                                    .heightIn(min = 100.dp)
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(GlassSurface)
                                     .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
@@ -1290,8 +1297,7 @@ fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 36.dp)
+                    .responsiveSheetContent()
             ) {
                 Text(
                     text = targetArtist,
@@ -1399,8 +1405,7 @@ fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 36.dp)
+                    .responsiveSheetContent()
             ) {
                 Text(
                     text = targetLang,

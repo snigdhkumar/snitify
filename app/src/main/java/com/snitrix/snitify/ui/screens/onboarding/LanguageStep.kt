@@ -20,11 +20,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import com.snitrix.snitify.ui.theme.AppDimens
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -193,7 +196,7 @@ fun LanguageStep(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = AppDimens.SearchPillMinHeight)
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (appColors.isLight) appColors.surfaceLowest else Color.White)
                         .border(
@@ -201,7 +204,7 @@ fun LanguageStep(
                             if (appColors.isLight) appColors.divider else Color.Transparent,
                             RoundedCornerShape(12.dp)
                         )
-                        .padding(horizontal = 14.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     Row(
@@ -265,7 +268,7 @@ fun LanguageStep(
 
                 // 2-Column Dynamic Language Grid (Preserved LanguageCard design)
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Adaptive(minSize = AppDimens.LanguageGridMinCellWidth),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 120.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -350,8 +353,8 @@ fun LanguageStep(
                         ),
                         shape = RoundedCornerShape(32.dp),
                         modifier = Modifier
-                            .width(140.dp)
-                            .height(48.dp)
+                            .widthIn(min = 140.dp)
+                            .heightIn(min = AppDimens.ButtonMinHeight)
                     ) {
                         Text(
                             text = "Done",

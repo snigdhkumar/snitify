@@ -91,7 +91,8 @@ fun LiveSubtitleCard(
                     Text(
                         text = "EXPAND",
                         color = primaryAccent,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.8.sp
                     )

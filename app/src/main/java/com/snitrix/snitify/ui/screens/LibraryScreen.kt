@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -94,7 +95,9 @@ import com.snitrix.snitify.ui.theme.SpotifyLikedPurpleTop
 import com.snitrix.snitify.ui.theme.SpotifyLocalGoldBottom
 import com.snitrix.snitify.ui.theme.SpotifyLocalGoldTop
 import com.snitrix.snitify.ui.theme.SpotifyTextSubdued
+import com.snitrix.snitify.ui.theme.AppDimens
 import com.snitrix.snitify.ui.theme.GlassBorder
+import com.snitrix.snitify.ui.theme.responsiveSheetContent
 import com.snitrix.snitify.ui.theme.GlassSurface
 import com.snitrix.snitify.ui.theme.TextPrimary
 import com.snitrix.snitify.ui.theme.TextSecondary
@@ -512,7 +515,7 @@ fun MainMetrolistMinimalLibraryView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 10.dp)
-                        .height(40.dp)
+                        .heightIn(min = AppDimens.LibrarySearchFieldMinHeight)
                         .clip(RoundedCornerShape(20.dp))
                         .background(if (appColors.isLight) appColors.surfaceLowest else Color.White.copy(alpha = 0.10f))
                         .border(
@@ -520,7 +523,7 @@ fun MainMetrolistMinimalLibraryView(
                             if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.12f),
                             RoundedCornerShape(20.dp)
                         )
-                        .padding(horizontal = 13.dp),
+                        .padding(horizontal = 13.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -582,11 +585,11 @@ fun MainMetrolistMinimalLibraryView(
                 if (selectedFilter != null) {
                     Box(
                         modifier = Modifier
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(17.dp))
+                            .heightIn(min = AppDimens.FilterChipMinHeight)
+                            .clip(RoundedCornerShape(percent = 50))
                             .background(appColors.surface)
                             .clickable { selectedFilter = null }
-                            .padding(horizontal = 10.dp),
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -613,29 +616,32 @@ fun MainMetrolistMinimalLibraryView(
                     }
                     Box(
                         modifier = Modifier
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(17.dp))
+                            .heightIn(min = AppDimens.FilterChipMinHeight)
+                            .clip(RoundedCornerShape(percent = 50))
                             .background(pillBg)
                             .then(
                                 if (!isSelected) {
                                     Modifier.border(
                                         1.dp,
                                         if (appColors.isLight) appColors.divider else Color.White.copy(alpha = 0.08f),
-                                        RoundedCornerShape(17.dp)
+                                        RoundedCornerShape(percent = 50)
                                     )
                                 } else Modifier
                             )
                             .clickable {
                                 selectedFilter = if (isSelected) null else filter
                             }
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = filter,
                             color = pillTextColor,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -695,7 +701,7 @@ fun MainMetrolistMinimalLibraryView(
                 }
                 if (isGridView) {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
+                        columns = GridCells.Adaptive(minSize = AppDimens.LibraryGridMinCellWidth),
                         modifier = Modifier
                             .fillMaxSize()
                             .weight(1f),
@@ -800,7 +806,7 @@ fun MainMetrolistMinimalLibraryView(
             } else {
                 if (isGridView) {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
+                        columns = GridCells.Adaptive(minSize = AppDimens.LibraryGridMinCellWidth),
                         modifier = Modifier
                             .fillMaxSize()
                             .weight(1f),
@@ -1393,8 +1399,7 @@ fun MainMetrolistMinimalLibraryView(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 36.dp)
+                        .responsiveSheetContent()
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1582,8 +1587,7 @@ fun MainMetrolistMinimalLibraryView(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 36.dp)
+                        .responsiveSheetContent()
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1748,8 +1752,7 @@ fun MainMetrolistMinimalLibraryView(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 36.dp)
+                        .responsiveSheetContent()
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1910,8 +1913,7 @@ fun MainMetrolistMinimalLibraryView(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 36.dp)
+                        .responsiveSheetContent()
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2180,7 +2182,7 @@ fun PlaylistsCategoryScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
+                    .heightIn(min = AppDimens.TopBarMinHeight),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
@@ -2215,7 +2217,7 @@ fun PlaylistsCategoryScreen(
                 }
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Adaptive(minSize = AppDimens.LibraryGridMinCellWidth),
                     modifier = Modifier
                         .fillMaxSize()
                         .weight(1f),
@@ -2310,8 +2312,7 @@ fun PlaylistsCategoryScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 36.dp)
+                        .responsiveSheetContent()
                 ) {
                     // Header Row: Playlist collage cover + Name & Song count
                     Row(

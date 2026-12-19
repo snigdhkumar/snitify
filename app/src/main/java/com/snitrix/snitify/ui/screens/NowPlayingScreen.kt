@@ -25,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -88,13 +89,12 @@ import com.snitrix.snitify.ui.component.player.PlayerOptionsMenuBottomSheet
 import com.snitrix.snitify.ui.component.player.SleepTimerBottomSheet
 import com.snitrix.snitify.ui.component.player.SpotifySlider
 import com.snitrix.snitify.ui.component.playlist.SaveToPlaylistBottomSheet
+import com.snitrix.snitify.ui.theme.AppDimens
 import com.snitrix.snitify.ui.theme.ThemeManager
 import com.snitrix.snitify.ui.viewmodel.MusicViewModel
 import com.snitrix.snitify.ui.viewmodel.PlaybackMode
 import com.snitrix.snitify.ui.viewmodel.TrackTransitionType
 import com.snitrix.snitify.utils.rememberDominantColor
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeChild
 import com.snitrix.snitify.ui.component.backdrop.backdrops.layerBackdrop
 import com.snitrix.snitify.ui.component.backdrop.backdrops.rememberLayerBackdrop
 import com.snitrix.snitify.ui.component.backdrop.drawBackdrop
@@ -112,7 +112,6 @@ private val DarkBase = Color(0xFF121212)
 fun NowPlayingScreen(
     viewModel: MusicViewModel,
     onDismiss: () -> Unit,
-    hazeState: HazeState,
     onOpenQueue: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -253,134 +252,153 @@ fun NowPlayingScreen(
                 .layerBackdrop(npBackdrop)
         )
 
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = if (lyricsEnabled) 0.dp else 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // ─── 1. TOP BAR (Liquid Glass Capsule Controls) ───────────────────────────────
-            val glassBtnSurface = if (appColors.isLight) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.14f)
-
-            Row(
+            val isCompactHeight = maxHeight < 680.dp
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = if (lyricsEnabled) 0.dp else 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Left: Chevron Down inside liquid-glass circle
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .drawBackdrop(
-                            backdrop = npBackdrop,
-                            shape = { CircleShape },
-                            backdropScale = 0.75f,
-                            effects = {
-                                colorControls(saturation = 1.45f)
-                                blur(radius = 3.dp.toPx())
-                                lens(
-                                    refractionHeight = 10.dp.toPx(),
-                                    refractionAmount = 14.dp.toPx(),
-                                    depthEffect = true
-                                )
-                            },
-                            highlight = {
-                                Highlight(
-                                    width = 0.85.dp,
-                                    alpha = if (appColors.isLight) 0.92f else 0.50f
-                                )
-                            },
-                            shadow = null,
-                            onDrawSurface = { drawRect(glassBtnSurface) }
-                        )
-                        .clickable(
-                            onClick = onDismiss,
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.encore_icon_chevron_down_24),
-                        contentDescription = "Collapse",
-                        tint = appColors.onBackground,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                // ─── 1. TOP BAR (Liquid Glass Capsule Controls) ───────────────────────────────
+                val glassBtnSurface = if (appColors.isLight) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.14f)
 
-                // Center: Context Header & Playlist Title
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
-                ) {
-                    Text(
-                        text = playbackSourceInfo.header.uppercase(),
-                        color = appColors.onSurfaceVariant.copy(alpha = 0.78f),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 1.2.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (playbackSourceInfo.title.isNotBlank()) playbackSourceInfo.title else (track.album.ifBlank { "Snitify" }),
-                        color = appColors.onBackground,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
-                    )
-                }
-
-                // Right: 3-dots Menu Icon inside liquid-glass circle
-                Box(
+                Row(
                     modifier = Modifier
-                        .size(36.dp)
-                        .drawBackdrop(
-                            backdrop = npBackdrop,
-                            shape = { CircleShape },
-                            backdropScale = 0.75f,
-                            effects = {
-                                colorControls(saturation = 1.45f)
-                                blur(radius = 3.dp.toPx())
-                                lens(
-                                    refractionHeight = 10.dp.toPx(),
-                                    refractionAmount = 14.dp.toPx(),
-                                    depthEffect = true
-                                )
-                            },
-                            highlight = {
-                                Highlight(
-                                    width = 0.85.dp,
-                                    alpha = if (appColors.isLight) 0.92f else 0.50f
-                                )
-                            },
-                            shadow = null,
-                            onDrawSurface = { drawRect(glassBtnSurface) }
-                        )
-                        .clickable(
-                            onClick = { showMenuDialog = true },
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .heightIn(min = AppDimens.PlayerTopBarMinHeight),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.encore_icon_more_android_24),
-                        contentDescription = "Options",
-                        tint = appColors.onBackground,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    // Left: Chevron Down inside liquid-glass circle (48dp touch target, 36dp visual)
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clickable(
+                                onClick = onDismiss,
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .drawBackdrop(
+                                    backdrop = npBackdrop,
+                                    shape = { CircleShape },
+                                    backdropScale = 0.75f,
+                                    effects = {
+                                        colorControls(saturation = 1.45f)
+                                        blur(radius = 3.dp.toPx())
+                                        lens(
+                                            refractionHeight = 10.dp.toPx(),
+                                            refractionAmount = 14.dp.toPx(),
+                                            depthEffect = true
+                                        )
+                                    },
+                                    highlight = {
+                                        Highlight(
+                                            width = 0.85.dp,
+                                            alpha = if (appColors.isLight) 0.92f else 0.50f
+                                        )
+                                    },
+                                    shadow = null,
+                                    onDrawSurface = { drawRect(glassBtnSurface) }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.encore_icon_chevron_down_24),
+                                contentDescription = "Collapse",
+                                tint = appColors.onBackground,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    // Center: Context Header & Playlist Title
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                    ) {
+                        Text(
+                            text = playbackSourceInfo.header.uppercase(),
+                            color = appColors.onSurfaceVariant.copy(alpha = 0.78f),
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 1.2.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (playbackSourceInfo.title.isNotBlank()) playbackSourceInfo.title else (track.album.ifBlank { "Snitify" }),
+                            color = appColors.onBackground,
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    // Right: 3-dots Menu Icon inside liquid-glass circle (44dp touch target, 36dp visual)
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clickable(
+                                onClick = { showMenuDialog = true },
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ),
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .drawBackdrop(
+                                    backdrop = npBackdrop,
+                                    shape = { CircleShape },
+                                    backdropScale = 0.75f,
+                                    effects = {
+                                        colorControls(saturation = 1.45f)
+                                        blur(radius = 3.dp.toPx())
+                                        lens(
+                                            refractionHeight = 10.dp.toPx(),
+                                            refractionAmount = 14.dp.toPx(),
+                                            depthEffect = true
+                                        )
+                                    },
+                                    highlight = {
+                                        Highlight(
+                                            width = 0.85.dp,
+                                            alpha = if (appColors.isLight) 0.92f else 0.50f
+                                        )
+                                    },
+                                    shadow = null,
+                                    onDrawSurface = { drawRect(glassBtnSurface) }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.encore_icon_more_android_24),
+                                contentDescription = "Options",
+                                tint = appColors.onBackground,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
-            }
 
             Spacer(modifier = Modifier.height(4.dp))
 
@@ -585,7 +603,7 @@ fun NowPlayingScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(if (lyricsEnabled) 6.dp else if (screenHeight < 720.dp) 16.dp else 24.dp))
+            Spacer(modifier = Modifier.height(if (lyricsEnabled) 6.dp else if (isCompactHeight) 14.dp else 24.dp))
 
             // ─── 5. PLAYBACK CONTROLS ROW (Screenshot 1) ──────────────────────────────────
             Row(
@@ -815,6 +833,7 @@ fun NowPlayingScreen(
                         .heightIn(min = 84.dp, max = 140.dp)
                 )
             }
+        }
         }
     }
 

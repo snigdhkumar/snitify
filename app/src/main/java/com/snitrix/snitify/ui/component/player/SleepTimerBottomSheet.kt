@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import com.snitrix.snitify.ui.theme.responsiveSheetContent
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -105,8 +106,7 @@ fun SleepTimerBottomSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp)
-                        .padding(bottom = 32.dp)
+                        .responsiveSheetContent(horizontalPadding = 24.dp)
                 ) {
                     Text(
                         text = "Sleep Timer",
@@ -214,8 +214,7 @@ fun SleepTimerBottomSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 28.dp)
+                        .responsiveSheetContent()
                 ) {
                     Text(
                         text = "Sleep timer",

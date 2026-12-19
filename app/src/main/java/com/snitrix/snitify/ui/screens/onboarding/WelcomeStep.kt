@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -19,13 +20,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -146,84 +150,100 @@ fun WelcomeStep(
             }
         }
 
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp),
-            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // ── Top-Left Snitify Split-Flag Musical Note Monogram ────────
-            Row(
+            val minRootHeight = maxHeight
+            val isCompactWelcome = maxHeight < 680.dp
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 18.dp, bottom = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .heightIn(min = minRootHeight)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                SnitifySplitNoteMonogram(
-                    color = brandNoteColor,
-                    modifier = Modifier.size(width = 24.dp, height = 26.dp)
-                )
-            }
-
-            // ── Hero Stage: Grounded Shadows + Vinyl + Headphones + Interactive Jelly ──
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                // Wide, soft elliptical cast shadow under Vinyl Record
-                SoftGroundShadow(
-                    isLight = isLight,
+                // ── Top-Left Snitify Split-Flag Musical Note Monogram ────────
+                Row(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 128.dp, end = 18.dp)
-                        .size(width = 108.dp, height = 26.dp)
-                )
+                        .fillMaxWidth()
+                        .padding(top = 18.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SnitifySplitNoteMonogram(
+                        color = brandNoteColor,
+                        modifier = Modifier.size(width = 24.dp, height = 26.dp)
+                    )
+                }
 
-                // Glossy 3D Vinyl Record peeking behind top-right
-                GlossyVinylIllustration(
-                    isLight = isLight,
+                // ── Hero Stage: Proportional Scaling across screen heights/widths ──
+                val stageTargetHeight = if (isCompactWelcome) 220.dp else (minRootHeight * 0.40f).coerceIn(240.dp, 340.dp)
+                BoxWithConstraints(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 18.dp, end = 12.dp)
-                        .size(118.dp)
-                )
+                        .fillMaxWidth()
+                        .height(stageTargetHeight),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val stageRef = minOf(maxWidth, maxHeight)
+                    val s = (stageRef / 310.dp).coerceIn(0.68f, 1.15f)
+                    val jellySize = 152.dp * s
+                    val vinylSize = 118.dp * s
+                    val headphonesW = 118.dp * s
+                    val headphonesH = 108.dp * s
 
-                // Wide, soft elliptical cast shadow under Headphones
-                SoftGroundShadow(
-                    isLight = isLight,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 12.dp, bottom = 18.dp)
-                        .size(width = 116.dp, height = 26.dp)
-                )
+                    // Wide, soft elliptical cast shadow under Vinyl Record
+                    SoftGroundShadow(
+                        isLight = isLight,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 18.dp * s + vinylSize * 0.93f, end = 18.dp * s)
+                            .size(width = 108.dp * s, height = 26.dp * s)
+                    )
 
-                // Glossy Cream & Golden-Yellow Over-Ear Headphones resting bottom-left
-                GlossyHeadphonesIllustration(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 10.dp, bottom = 32.dp)
-                        .size(width = 118.dp, height = 108.dp)
-                )
+                    // Glossy 3D Vinyl Record peeking behind top-right
+                    GlossyVinylIllustration(
+                        isLight = isLight,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 18.dp * s, end = 12.dp * s)
+                            .size(vinylSize)
+                    )
 
-                // Wide, soft elliptical cast shadow under Snitify Jelly Logo
-                SoftGroundShadow(
-                    isLight = isLight,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(top = 136.dp)
-                        .size(width = 132.dp, height = 28.dp)
-                )
+                    // Wide, soft elliptical cast shadow under Headphones
+                    SoftGroundShadow(
+                        isLight = isLight,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 12.dp * s, bottom = 18.dp * s)
+                            .size(width = 116.dp * s, height = 26.dp * s)
+                    )
 
-                // Center Hero: Interactive Stretchable & Expandable Snitify Jelly SVG
-                InteractiveJellyLogo(
-                    modifier = Modifier.size(152.dp)
-                )
-            }
+                    // Glossy Cream & Golden-Yellow Over-Ear Headphones resting bottom-left
+                    GlossyHeadphonesIllustration(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 10.dp * s, bottom = 32.dp * s)
+                            .size(width = headphonesW, height = headphonesH)
+                    )
+
+                    // Wide, soft elliptical cast shadow under Snitify Jelly Logo
+                    SoftGroundShadow(
+                        isLight = isLight,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(top = jellySize * 0.89f)
+                            .size(width = 132.dp * s, height = 28.dp * s)
+                    )
+
+                    // Center Hero: Interactive Stretchable & Expandable Snitify Jelly SVG
+                    InteractiveJellyLogo(
+                        modifier = Modifier.size(jellySize)
+                    )
+                }
 
             // ── Lower Editorial Copy & Benefit Chips ─────────────────────
             Column(
@@ -369,6 +389,7 @@ fun WelcomeStep(
                     }
                 }
             }
+        }
         }
     }
 }

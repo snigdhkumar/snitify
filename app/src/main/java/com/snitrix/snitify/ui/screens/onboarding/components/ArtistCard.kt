@@ -15,12 +15,14 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -78,13 +80,17 @@ fun ArtistCard(
     ) {
         val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
         Box(
-            modifier = Modifier.size(92.dp),
+            modifier = Modifier
+                .fillMaxWidth(0.88f)
+                .widthIn(max = 96.dp)
+                .aspectRatio(1f),
             contentAlignment = Alignment.Center
         ) {
             // Main Circular Artist Avatar
             Box(
                 modifier = Modifier
-                    .size(86.dp)
+                    .fillMaxSize()
+                    .padding(3.dp)
                     .clip(CircleShape)
                     .background(if (appColors.isLight) appColors.surface else Color(0xFF242424)),
                 contentAlignment = Alignment.Center

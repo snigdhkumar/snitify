@@ -102,6 +102,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.snitrix.snitify.ui.component.SpotifyAsyncImage
+import com.snitrix.snitify.ui.theme.AppDimens
 import com.snitrix.snitify.R
 import com.snitrix.snitify.data.model.Song
 import com.snitrix.snitify.playback.DownloadProgress
@@ -336,7 +337,7 @@ fun SearchScreen(
                     keyboardActions = KeyboardActions(onSearch = { onSearchTrigger(textFieldValue.text) }),
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = AppDimens.SearchPillMinHeight)
                         .focusRequester(focusRequester)
                         .clip(RoundedCornerShape(24.dp))
                         .background(if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E21))
@@ -349,8 +350,8 @@ fun SearchScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 14.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
                             Icon(
                                 painter = painterResource(id = R.drawable.encore_icon_search_24),
@@ -368,7 +369,9 @@ fun SearchScreen(
                                             "What do you want to listen to?",
                                         color = appColors.onSurfaceVariant,
                                         fontSize = 15.sp,
-                                        fontFamily = CircularSp
+                                        fontFamily = CircularSp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 innerTextField()
@@ -1383,7 +1386,7 @@ fun SpotifyBrowseCard(
 ) {
     Box(
         modifier = modifier
-            .height(112.dp)
+            .heightIn(min = 112.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(category.color)
             .clickable(onClick = onClick)

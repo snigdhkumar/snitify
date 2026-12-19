@@ -175,7 +175,8 @@ fun LyricsCanvas(
                         Text(
                             text = result.providerName.uppercase(),
                             color = primaryAccent,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.8.sp
                         )

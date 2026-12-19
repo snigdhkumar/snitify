@@ -20,11 +20,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import com.snitrix.snitify.ui.theme.AppDimens
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -187,7 +190,7 @@ fun ArtistStep(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
-                    .height(48.dp)
+                    .heightIn(min = AppDimens.SearchPillMinHeight)
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (appColors.isLight) appColors.surfaceLowest else Color.White)
                     .border(
@@ -195,7 +198,7 @@ fun ArtistStep(
                         if (appColors.isLight) appColors.divider else Color.Transparent,
                         RoundedCornerShape(12.dp)
                     )
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Row(
@@ -335,7 +338,7 @@ fun ArtistStep(
                     }
                 } else {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
+                        columns = GridCells.Adaptive(minSize = AppDimens.ArtistGridMinCellWidth),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             start = 16.dp,
@@ -416,8 +419,8 @@ fun ArtistStep(
                         ),
                         shape = RoundedCornerShape(32.dp),
                         modifier = Modifier
-                            .width(140.dp)
-                            .height(48.dp)
+                            .widthIn(min = 140.dp)
+                            .heightIn(min = AppDimens.ButtonMinHeight)
                     ) {
                         Text(
                             text = "Done",

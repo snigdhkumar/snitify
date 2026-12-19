@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
@@ -57,9 +58,11 @@ import com.snitrix.snitify.ui.component.RowVisualizer
 import com.snitrix.snitify.ui.component.SpotifyAsyncImage
 import com.snitrix.snitify.ui.component.TransparentDialogSystemBars
 import com.snitrix.snitify.ui.theme.AppThemeColors
+import com.snitrix.snitify.ui.theme.AppDimens
 import com.snitrix.snitify.ui.theme.BackgroundBlack
 import com.snitrix.snitify.ui.theme.CircularSp
 import com.snitrix.snitify.ui.theme.TextSecondary
+import com.snitrix.snitify.ui.theme.responsiveSheetContent
 
 @Composable
 fun CollectionStickyTopBar(
@@ -97,8 +100,8 @@ fun CollectionStickyTopBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 8.dp),
+                    .heightIn(min = AppDimens.TopBarMinHeight)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = {
@@ -158,8 +161,8 @@ fun CollectionStickyTopBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 12.dp),
+                    .heightIn(min = AppDimens.TopBarMinHeight)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val barGlassBg = if (appColors.isLight) appColors.surface else Color.White.copy(alpha = 0.11f)
@@ -201,12 +204,12 @@ fun CollectionStickyTopBar(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(38.dp)
+                            .heightIn(min = AppDimens.CompactSearchPillMinHeight)
                             .clip(CircleShape)
                             .background(if (appColors.isLight) appColors.surfaceLowest else Color.White.copy(alpha = 0.10f))
                             .border(1.dp, barGlassBorder, CircleShape)
                             .clickable(onClick = onActivateSearch)
-                            .padding(horizontal = 14.dp),
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -440,7 +443,8 @@ fun CollectionOptionsBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .responsiveSheetContent()
+                .padding(top = 8.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -616,7 +620,7 @@ fun CollectionOptionsBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 }

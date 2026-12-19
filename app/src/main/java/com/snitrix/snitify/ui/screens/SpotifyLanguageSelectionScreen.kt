@@ -20,11 +20,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import com.snitrix.snitify.ui.theme.AppDimens
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -149,10 +152,10 @@ fun SpotifyLanguageSelectionScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(46.dp)
+                        .heightIn(min = 46.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (appColors.isLight) appColors.surfaceLowest else Color.White)
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -197,7 +200,7 @@ fun SpotifyLanguageSelectionScreen(
 
             // ── 2-Column Dynamic Language Grid ─────────────────────
             LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Adaptive(minSize = AppDimens.LanguageGridMinCellWidth),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -303,8 +306,8 @@ fun SpotifyLanguageSelectionScreen(
                         ),
                         shape = RoundedCornerShape(32.dp),
                         modifier = Modifier
-                            .width(140.dp)
-                            .height(48.dp)
+                            .widthIn(min = 140.dp)
+                            .heightIn(min = AppDimens.ButtonMinHeight)
                     ) {
                         Text(
                             text = "Done",

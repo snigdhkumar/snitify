@@ -76,7 +76,7 @@ float circleMap(float x) {
     if (circleMapMode == 1) {
         return x * x;
     }
-    return 1.0 - sqrt(1.0 - x * x);
+    return 1.0 - sqrt(max(0.0, 1.0 - x * x));
 }
 
 half4 main(float2 coord) {
@@ -93,7 +93,7 @@ half4 main(float2 coord) {
     float gradRadius = min(radius * 1.5, minHalf);
     float2 gradBase = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
     float2 grad;
-    if (depthEffect > 0.5) {
+    if (depthEffect > 0.5 && length(centeredCoord) > 0.001) {
         grad = normalize(gradBase + normalize(centeredCoord));
     } else {
         grad = gradBase;
@@ -123,7 +123,7 @@ uniform int count;
 $RoundedRectSDF
 
 float circleMap(float x) {
-    return 1.0 - sqrt(1.0 - x * x);
+    return 1.0 - sqrt(max(0.0, 1.0 - x * x));
 }
 
 half4 main(float2 coord) {
@@ -143,7 +143,7 @@ half4 main(float2 coord) {
             float d = circleMap(1.0 - -sd / refractionHeight) * lens[i].y;
             float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
             float2 grad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
-            if (lens[i].z > 0.5) {
+            if (lens[i].z > 0.5 && length(centeredCoord) > 0.001) {
                 grad = normalize(grad + normalize(centeredCoord));
             }
             return content.eval(coord + d * grad);
@@ -172,7 +172,7 @@ float circleMap(float x) {
     if (circleMapMode == 1) {
         return x * x;
     }
-    return 1.0 - sqrt(1.0 - x * x);
+    return 1.0 - sqrt(max(0.0, 1.0 - x * x));
 }
 
 half4 main(float2 coord) {
@@ -189,7 +189,7 @@ half4 main(float2 coord) {
     float gradRadius = min(radius * 1.5, minHalf);
     float2 gradBase = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
     float2 grad;
-    if (depthEffect > 0.5) {
+    if (depthEffect > 0.5 && length(centeredCoord) > 0.001) {
         grad = normalize(gradBase + normalize(centeredCoord));
     } else {
         grad = gradBase;

@@ -14,8 +14,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import com.snitrix.snitify.ui.theme.AppDimens
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -62,7 +65,7 @@ fun LanguageCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(84.dp)
+            .heightIn(min = AppDimens.LanguageCardMinHeight)
             .scale(scale)
             .clip(RoundedCornerShape(12.dp))
             .background(
@@ -94,10 +97,13 @@ fun LanguageCard(
                     text = nativeTitle,
                     color = cardTextColor,
                     fontSize = 18.sp,
+                    lineHeight = 22.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+                Spacer(modifier = Modifier.width(6.dp))
 
                 if (isSelected) {
                     Box(

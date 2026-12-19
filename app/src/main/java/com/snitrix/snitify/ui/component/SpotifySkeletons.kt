@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.snitrix.snitify.ui.theme.AppDimens
 
 /**
  * Universal Spotify-grade tracklist shimmer skeleton.
@@ -93,7 +94,7 @@ fun SpotifyArtistGridSkeleton(
     modifier: Modifier = Modifier
 ) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
+        columns = GridCells.Adaptive(minSize = AppDimens.ArtistGridMinCellWidth),
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
