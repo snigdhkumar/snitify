@@ -1,12 +1,15 @@
 package com.snitrix.snitify.ui.screens.onboarding
 
-import android.view.MotionEvent
+import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -30,19 +33,24 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -60,14 +68,21 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.snitrix.snitify.R
+import com.snitrix.snitify.data.sync.CloudAuthState
+import com.snitrix.snitify.data.sync.CloudSyncProvider
+import com.snitrix.snitify.ui.theme.AppDimens
+import com.snitrix.snitify.ui.theme.CircularSp
 import com.snitrix.snitify.ui.theme.LocalAppThemeColors
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -84,9 +99,18 @@ private val DarkInk = Color(0xFF1E1C14)
 @Composable
 fun WelcomeStep(
     onGetStartedClick: () -> Unit,
+    onGoogleSignedIn: () -> Unit = onGetStartedClick,
     onSkipClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val cloudClient = CloudSyncProvider.client
+    val isCloudConfigured = cloudClient.isConfigured
+    val authState by cloudClient.authState.collectAsState()
+    var isSignInInFlight by remember { mutableStateOf(false) }
+    val isSigningIn = isSignInInFlight || authState is CloudAuthState.SigningIn
+
     val appColors = LocalAppThemeColors.current
     val isLight = appColors.isLight
 
@@ -160,9 +184,7 @@ fun WelcomeStep(
             val isCompactWelcome = maxHeight < 680.dp
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = minRootHeight)
-                    .verticalScroll(rememberScrollState())
+                    .fillMaxSize()
                     .padding(horizontal = 24.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
@@ -304,88 +326,179 @@ fun WelcomeStep(
                 }
             }
 
-            // ── Bottom Golden Squircle Proceed CTA ──────────────────────
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 20.dp, bottom = 20.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-
-                val ctaContainerColor = if (isLight) appColors.primaryAccent else Color.White
-                val ctaContentColor = if (isLight) Color.White else Color.Black
-
-                val ctaCore: @Composable () -> Unit = {
-                    Box(
-                        modifier = Modifier
-                            .size(54.dp)
-                            .scale(ctaScale)
-                            .shadow(
-                                elevation = 10.dp,
-                                shape = RoundedCornerShape(15.dp),
-                                ambientColor = if (isLight) appColors.primaryAccent.copy(alpha = 0.28f) else Color(0x33FFFFFF),
-                                spotColor = if (isLight) appColors.primaryAccent.copy(alpha = 0.28f) else Color(0x33FFFFFF)
-                            )
-                            .clip(RoundedCornerShape(15.dp))
-                            .background(ctaContainerColor)
-                            .clickable(
-                                interactionSource = ctaInteraction,
-                                indication = null,
-                                onClick = onGetStartedClick
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Canvas(modifier = Modifier.size(20.dp)) {
-                            val path = Path().apply {
-                                moveTo(size.width * 0.36f, size.height * 0.22f)
-                                lineTo(size.width * 0.64f, size.height * 0.50f)
-                                lineTo(size.width * 0.36f, size.height * 0.78f)
+            // ── Bottom CTAs: Google Sign-In + Skip (if Supabase configured) or original arrow CTA ──
+            if (isCloudConfigured) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 20.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Button(
+                        onClick = {
+                            isSignInInFlight = true
+                            scope.launch {
+                                cloudClient.signInWithGoogle(context)
+                                    .onSuccess {
+                                        Toast.makeText(context, "Signed in & synced", Toast.LENGTH_SHORT).show()
+                                        // Keep spinner active until onboarding transitions away
+                                        onGoogleSignedIn()
+                                    }
+                                    .onFailure { err ->
+                                        isSignInInFlight = false
+                                        if (err !is GetCredentialCancellationException) {
+                                            Toast.makeText(
+                                                context,
+                                                "Sign-in failed: ${err.message}",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
                             }
-                            drawPath(
-                                path = path,
-                                color = ctaContentColor,
-                                style = Stroke(
-                                    width = 2.5.dp.toPx(),
-                                    cap = StrokeCap.Round,
-                                    join = StrokeJoin.Round
-                                )
+                        },
+                        enabled = !isSigningIn,
+                        shape = RoundedCornerShape(32.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isLight) Color(0xFF1E1C14) else Color.White,
+                            contentColor = if (isLight) Color.White else Color.Black,
+                            disabledContainerColor = appColors.surface,
+                            disabledContentColor = appColors.onSurfaceVariant
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = AppDimens.PrimaryCtaMinHeight)
+                    ) {
+                        if (isSigningIn) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = if (isLight) Color.White else Color.Black
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "Signing in...",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = CircularSp
+                            )
+                        } else {
+                            GoogleLogoMark(modifier = Modifier.size(19.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "Sign in with Google",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = CircularSp
                             )
                         }
                     }
-                }
 
-                if (isLight) {
-                    // Light mode outer rectangular/squircle cover around CTA
-                    Box(
+                    OutlinedButton(
+                        onClick = onGetStartedClick,
+                        enabled = !isSigningIn,
+                        shape = RoundedCornerShape(32.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isLight) Color(0xFFD5CCB8) else appColors.divider
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = headlineColor
+                        ),
                         modifier = Modifier
-                            .size(66.dp)
-                            .shadow(
-                                elevation = 10.dp,
-                                shape = RoundedCornerShape(20.dp),
-                                ambientColor = Color(0x141E1C14),
-                                spotColor = Color(0x141E1C14)
-                            )
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        Color(0xEBFFFFFF),
-                                        Color(0xD9F4EDE1)
+                            .fillMaxWidth()
+                            .heightIn(min = AppDimens.PrimaryCtaMinHeight)
+                    ) {
+                        Text(
+                            text = "Skip for now",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = CircularSp
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 20.dp, bottom = 20.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val ctaContainerColor = if (isLight) appColors.primaryAccent else Color.White
+                    val ctaContentColor = if (isLight) Color.White else Color.Black
+
+                    val ctaCore: @Composable () -> Unit = {
+                        Box(
+                            modifier = Modifier
+                                .size(54.dp)
+                                .scale(ctaScale)
+                                .shadow(
+                                    elevation = 10.dp,
+                                    shape = RoundedCornerShape(15.dp),
+                                    ambientColor = if (isLight) appColors.primaryAccent.copy(alpha = 0.28f) else Color(0x33FFFFFF),
+                                    spotColor = if (isLight) appColors.primaryAccent.copy(alpha = 0.28f) else Color(0x33FFFFFF)
+                                )
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(ctaContainerColor)
+                                .clickable(
+                                    interactionSource = ctaInteraction,
+                                    indication = null,
+                                    onClick = onGetStartedClick
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.size(20.dp)) {
+                                val path = Path().apply {
+                                    moveTo(size.width * 0.36f, size.height * 0.22f)
+                                    lineTo(size.width * 0.64f, size.height * 0.50f)
+                                    lineTo(size.width * 0.36f, size.height * 0.78f)
+                                }
+                                drawPath(
+                                    path = path,
+                                    color = ctaContentColor,
+                                    style = Stroke(
+                                        width = 2.5.dp.toPx(),
+                                        cap = StrokeCap.Round,
+                                        join = StrokeJoin.Round
                                     )
                                 )
-                            )
-                            .border(1.5.dp, Color(0xF2E8E2D6), RoundedCornerShape(20.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        ctaCore()
+                            }
+                        }
                     }
-                } else {
-                    Box(
-                        modifier = Modifier.size(66.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        ctaCore()
+
+                    if (isLight) {
+                        // Light mode outer rectangular/squircle cover around CTA
+                        Box(
+                            modifier = Modifier
+                                .size(66.dp)
+                                .shadow(
+                                    elevation = 10.dp,
+                                    shape = RoundedCornerShape(20.dp),
+                                    ambientColor = Color(0x141E1C14),
+                                    spotColor = Color(0x141E1C14)
+                                )
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(
+                                            Color(0xEBFFFFFF),
+                                            Color(0xD9F4EDE1)
+                                        )
+                                    )
+                                )
+                                .border(1.5.dp, Color(0xF2E8E2D6), RoundedCornerShape(20.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ctaCore()
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier.size(66.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ctaCore()
+                        }
                     }
                 }
             }
@@ -592,14 +705,47 @@ private fun GlossyHeadphonesIllustration(modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+internal fun GoogleLogoMark(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val s = size.minDimension / 24f
+        scale(scaleX = s, scaleY = s, pivot = Offset.Zero) {
+            drawPath(
+                path = PathParser().parsePathString(
+                    "M21.8,12.23c0,-0.68 -0.06,-1.36 -0.18,-2.02H12v3.83h5.51a4.72,4.72 0,0 1,-2.04 3.1v2.57h3.3c1.93,-1.78 3.03,-4.4 3.03,-7.48z"
+                ).toPath(),
+                color = Color(0xFF4285F4)
+            )
+            drawPath(
+                path = PathParser().parsePathString(
+                    "M12,22c2.76,0 5.08,-0.91 6.77,-2.47l-3.3,-2.57c-0.91,0.62 -2.09,0.98 -3.47,0.98 -2.67,0 -4.93,-1.8 -5.74,-4.22H2.85v2.65A10,10 0,0 0,12 22z"
+                ).toPath(),
+                color = Color(0xFF34A853)
+            )
+            drawPath(
+                path = PathParser().parsePathString(
+                    "M6.26,13.72a6,6 0,0 1,0 -3.44V7.63H2.85a10,10 0,0 0,0 8.74l3.41,-2.65z"
+                ).toPath(),
+                color = Color(0xFFFBBC05)
+            )
+            drawPath(
+                path = PathParser().parsePathString(
+                    "M12,6.06c1.5,0 2.85,0.52 3.91,1.53l2.93,-2.93C17.07,2.99 14.76,2 12,2a10,10 0,0 0,-9.15 5.63l3.41,2.65C7.07,7.86 9.33,6.06 12,6.06z"
+                ).toPath(),
+                color = Color(0xFFEA4335)
+            )
+        }
+    }
+}
+
 /**
  * Interactive viscoelastic Snitify Jelly vector logo:
+ * - Uses pointerInput/awaitEachGesture and consumes all pointer events so parent
+ *   verticalScroll cannot steal vertical drags or cancel the bounce.
  * - Drag/pull in any direction to stretch with volume-preserving perpendicular squash.
  * - Hold still to plumply expand.
- * - Release to smoothly and slowly wobble back to original shape and place,
- *   with secondary inertia on the inner musical note.
+ * - Release to smoothly wobble back with secondary inertia on the inner musical note.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun InteractiveJellyLogo(modifier: Modifier = Modifier) {
     val density = LocalDensity.current
@@ -690,42 +836,41 @@ private fun InteractiveJellyLogo(modifier: Modifier = Modifier) {
     }
 
     Box(
-        modifier = modifier.pointerInteropFilter { event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    dragging = true
-                    startX = event.x
-                    startY = event.y
-                    holdStartMs = System.currentTimeMillis()
-                    targetEx = 0.16f
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (dragging) {
-                        val dx = event.x - startX
-                        val dy = event.y - startY
-                        val dist = hypot(dx, dy)
-                        if (dist > 0.5f) {
-                            val damped = maxPullPx * tanh(dist / dampScalePx)
-                            targetPx = (dx / dist) * damped
-                            targetPy = (dy / dist) * damped
-                        } else {
-                            targetPx = 0f
-                            targetPy = 0f
-                        }
-                        val heldSec = (System.currentTimeMillis() - holdStartMs) / 1000f
-                        targetEx = (0.12f + heldSec * 0.14f).coerceAtMost(0.28f)
+        modifier = modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                down.consume()
+                dragging = true
+                startX = down.position.x
+                startY = down.position.y
+                holdStartMs = System.currentTimeMillis()
+                targetEx = 0.16f
+
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                    if (change == null || !change.pressed) {
+                        dragging = false
+                        targetPx = 0f
+                        targetPy = 0f
+                        targetEx = 0f
+                        break
                     }
-                    true
+                    change.consume()
+                    val dx = change.position.x - startX
+                    val dy = change.position.y - startY
+                    val dist = hypot(dx, dy)
+                    if (dist > 0.5f) {
+                        val damped = maxPullPx * tanh(dist / dampScalePx)
+                        targetPx = (dx / dist) * damped
+                        targetPy = (dy / dist) * damped
+                    } else {
+                        targetPx = 0f
+                        targetPy = 0f
+                    }
+                    val heldSec = (System.currentTimeMillis() - holdStartMs) / 1000f
+                    targetEx = (0.12f + heldSec * 0.16f).coerceAtMost(0.30f)
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    dragging = false
-                    targetPx = 0f
-                    targetPy = 0f
-                    targetEx = 0f
-                    true
-                }
-                else -> false
             }
         },
         contentAlignment = Alignment.Center

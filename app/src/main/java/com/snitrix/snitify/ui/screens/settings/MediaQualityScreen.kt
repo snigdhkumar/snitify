@@ -41,6 +41,7 @@ import com.snitrix.snitify.ui.screens.settings.components.SpotifyTopBar
 @Composable
 fun MediaQualityScreen(
     onBackClick: () -> Unit,
+    onOpenStreamingQuality: () -> Unit = {},
     bottomPadding: Dp = 160.dp,
     modifier: Modifier = Modifier
 ) {
@@ -51,15 +52,17 @@ fun MediaQualityScreen(
     var isAutoplayEnabled by remember {
         mutableStateOf(prefs.getBoolean("playback_autoplay", false))
     }
+    var isSyncedLyricsEnabled by remember {
+        mutableStateOf(prefs.getBoolean("lyrics_synced", true))
+    }
     var isNormalizationEnabled by remember {
         mutableStateOf(prefs.getBoolean("audio_normalization", false))
     }
 
     // Streaming quality
-    var audioQualityOption by remember {
-        mutableStateOf(prefs.getString("audio_quality_option", "auto") ?: "auto")
+    val audioQualityOption = remember {
+        prefs.getString("audio_quality_option", "auto") ?: "auto"
     }
-    var showQualityDialog by remember { mutableStateOf(false) }
 
     val openEqualizer: () -> Unit = {
         try {
@@ -114,6 +117,17 @@ fun MediaQualityScreen(
             }
             item {
                 SpotifySettingToggleRow(
+                    title = "Synchronized lyrics",
+                    subtitle = "Highlight lyrics in real time during playback.",
+                    checked = isSyncedLyricsEnabled,
+                    onCheckedChange = {
+                        isSyncedLyricsEnabled = it
+                        prefs.edit().putBoolean("lyrics_synced", it).apply()
+                    }
+                )
+            }
+            item {
+                SpotifySettingToggleRow(
                     title = "Normalize volume",
                     subtitle = "Set the same volume level for all tracks.",
                     checked = isNormalizationEnabled,
@@ -137,81 +151,18 @@ fun MediaQualityScreen(
                 SpotifySectionHeader(title = "Streaming quality")
             }
             item {
-                val qualityLabel = when (audioQualityOption) {
-                    "low" -> "Low (Data Saver • 48-64 kbps)"
-                    "normal" -> "Normal (128 kbps)"
-                    "high" -> "High (160 kbps)"
-                    "very_high" -> "Very high (256-320 kbps)"
-                    else -> "Automatic (Recommended)"
+                val qualityLabel = when (audioQualityOption.lowercase()) {
+                    "low" -> "Low"
+                    "high", "very_high", "normal" -> "High"
+                    else -> "Automatic"
                 }
                 SpotifySettingActionRow(
                     title = "Streaming quality",
-                    subtitle = "Adjust audio bitrate based on connection speed and data limits.",
+                    subtitle = "Choose from the audio qualities exposed by YouTube Music.",
                     trailingText = qualityLabel,
-                    onClick = { showQualityDialog = true }
+                    onClick = onOpenStreamingQuality
                 )
             }
         }
-    }
-
-    // Audio Quality Selection Dialog
-    if (showQualityDialog) {
-        val options = listOf(
-            "auto" to "Automatic (Recommended)",
-            "low" to "Low (48-64 kbps • Data Saver)",
-            "normal" to "Normal (128 kbps)",
-            "high" to "High (160 kbps)",
-            "very_high" to "Very high (256-320 kbps)"
-        )
-
-        val dialogColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
-        AlertDialog(
-            onDismissRequest = { showQualityDialog = false },
-            containerColor = if (dialogColors.isLight) dialogColors.surfaceLowest else Color(0xFF242424),
-            title = {
-                Text("Streaming quality", color = dialogColors.onBackground, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            },
-            text = {
-                Column {
-                    options.forEach { (key, label) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    audioQualityOption = key
-                                    prefs.edit().putString("audio_quality_option", key).apply()
-                                    showQualityDialog = false
-                                }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = audioQualityOption == key,
-                                onClick = {
-                                    audioQualityOption = key
-                                    prefs.edit().putString("audio_quality_option", key).apply()
-                                    showQualityDialog = false
-                                },
-                                colors = RadioButtonDefaults.colors(
-                                    selectedColor = dialogColors.primaryAccent,
-                                    unselectedColor = dialogColors.onSurfaceVariant
-                                )
-                            )
-                            Text(
-                                text = label,
-                                color = dialogColors.onBackground,
-                                fontSize = 14.sp,
-                                modifier = Modifier.padding(start = 8.dp)
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showQualityDialog = false }) {
-                    Text("Done", color = dialogColors.primaryAccent, fontWeight = FontWeight.Bold)
-                }
-            }
-        )
     }
 }

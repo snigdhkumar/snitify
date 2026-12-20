@@ -1,0 +1,9 @@
+# Copy these optional lines into your gitignored `local.properties`
+# to enable Google Sign-In & Supabase Cloud Sync.
+#
+# Leave them blank (or omit them entirely) to build and run Snitify
+# 100% locally without any cloud backend.
+
+# SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+# SUPABASE_PUBLISHABLE_KEY=sb_publishable_YOUR_KEY
+# GOOGLE_WEB_CLIENT_ID=YOUR_WEB_OAUTH_CLIENT_ID.apps.googleusercontent.com

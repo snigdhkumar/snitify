@@ -497,12 +497,11 @@ fun SearchScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // ── Body content ────────────────────────────────────────────────────
+            // ── Body content (edge-to-edge so HorizontalPager never clips at 16dp) ──
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(horizontal = 16.dp)
             ) {
                 val showPagedGlobalResults = mode == SearchScreenMode.GLOBAL &&
                     hasSubmittedSearch &&
@@ -657,7 +656,7 @@ fun SearchScreen(
 
                                         LazyColumn(
                                             modifier = Modifier.fillMaxSize(),
-                                            contentPadding = PaddingValues(bottom = 140.dp),
+                                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 140.dp),
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
                                             if (topResultCards.isNotEmpty()) {
@@ -745,7 +744,7 @@ fun SearchScreen(
                                     } else if (searchResults.isNotEmpty()) {
                                         LazyColumn(
                                             modifier = Modifier.fillMaxSize(),
-                                            contentPadding = PaddingValues(bottom = 140.dp),
+                                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 140.dp),
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
                                             items(searchResults, key = { "song_page_${it.id}" }) { song ->
@@ -786,7 +785,7 @@ fun SearchScreen(
                                     } else if (itemsForTab.isNotEmpty()) {
                                         LazyColumn(
                                             modifier = Modifier.fillMaxSize(),
-                                            contentPadding = PaddingValues(bottom = 140.dp),
+                                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 140.dp),
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
                                             items(itemsForTab, key = { "${pageFilter.name}_${it::class.simpleName}_${it.id}" }) { item ->
@@ -832,7 +831,7 @@ fun SearchScreen(
                     "ADD_TO_PLAYLIST_RESULTS" -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 140.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 140.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             items(searchResults, key = { it.id }) { song ->
@@ -871,7 +870,7 @@ fun SearchScreen(
                     "SUGGESTIONS" -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 140.dp)
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 140.dp)
                         ) {
                             items(searchSuggestions) { suggestion ->
                                 Row(
@@ -925,7 +924,7 @@ fun SearchScreen(
                     "EXPLORE" -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 140.dp)
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 140.dp)
                         ) {
                             // Recent search history if any
                             if (searchHistory.isNotEmpty()) {

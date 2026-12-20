@@ -27,6 +27,7 @@ import com.snitrix.snitify.ui.screens.settings.DataSavingAndOfflineScreen
 import com.snitrix.snitify.ui.screens.settings.MediaQualityScreen
 import com.snitrix.snitify.ui.screens.settings.ProfileScreen
 import com.snitrix.snitify.ui.screens.settings.SettingsMainStep
+import com.snitrix.snitify.ui.screens.settings.StreamingQualityScreen
 
 enum class SettingsSubScreen {
     MAIN,
@@ -34,6 +35,7 @@ enum class SettingsSubScreen {
     ABOUT,
     APP_UPDATE,
     MEDIA_QUALITY,
+    STREAMING_QUALITY,
     CONTENT_AND_DISPLAY,
     DATA_SAVING,
     BACKUP_AND_RESTORE
@@ -103,6 +105,11 @@ fun SettingsScreen(
             )
             SettingsSubScreen.MEDIA_QUALITY -> MediaQualityScreen(
                 onBackClick = { currentSubScreen = SettingsSubScreen.MAIN },
+                onOpenStreamingQuality = { currentSubScreen = SettingsSubScreen.STREAMING_QUALITY },
+                bottomPadding = bottomPadding
+            )
+            SettingsSubScreen.STREAMING_QUALITY -> StreamingQualityScreen(
+                onBackClick = { currentSubScreen = SettingsSubScreen.MEDIA_QUALITY },
                 bottomPadding = bottomPadding
             )
             SettingsSubScreen.CONTENT_AND_DISPLAY -> ContentAndDisplayScreen(
@@ -111,6 +118,7 @@ fun SettingsScreen(
             )
             SettingsSubScreen.DATA_SAVING -> DataSavingAndOfflineScreen(
                 onBackClick = { currentSubScreen = SettingsSubScreen.MAIN },
+                viewModel = viewModel,
                 bottomPadding = bottomPadding
             )
             SettingsSubScreen.BACKUP_AND_RESTORE -> BackupAndRestoreScreen(

@@ -35,6 +35,15 @@ data class UpdateInfo(
     val releaseNotes: List<String>
 )
 
+@Serializable
+data class AppUpdateNotification(
+    val versionCode: Int,
+    val versionName: String,
+    val apkSize: String,
+    val releaseNotes: List<String> = emptyList(),
+    val timestampMs: Long = System.currentTimeMillis()
+)
+
 sealed interface UpdateDownloadState {
     data object Idle : UpdateDownloadState
 
@@ -65,7 +74,11 @@ object UpdateManager {
     private const val KEY_LAST_DISMISSED = "last_dismissed_timestamp"
     private const val KEY_DISMISSED_VERSION_CODE = "dismissed_version_code"
     private const val KEY_EXPECTED_APK_SIZE_PREFIX = "expected_apk_size_v"
+    private const val KEY_UPDATE_NOTIFICATIONS = "update_notifications_json"
     private const val COOLDOWN_24H_MS = 24 * 60 * 60 * 1000L
+
+    private val _updateNotifications = MutableStateFlow<List<AppUpdateNotification>>(emptyList())
+    val updateNotifications: StateFlow<List<AppUpdateNotification>> = _updateNotifications.asStateFlow()
 
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -176,6 +189,74 @@ object UpdateManager {
             .putLong(KEY_LAST_DISMISSED, System.currentTimeMillis())
             .putInt(KEY_DISMISSED_VERSION_CODE, versionCode)
             .apply()
+    }
+
+    fun loadUpdateNotifications(context: Context): List<AppUpdateNotification> {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_UPDATE_NOTIFICATIONS, null)
+        val list = if (raw.isNullOrBlank()) {
+            emptyList()
+        } else {
+            runCatching { jsonParser.decodeFromString<List<AppUpdateNotification>>(raw) }
+                .getOrDefault(emptyList())
+                .sortedByDescending { it.versionCode }
+        }
+        _updateNotifications.value = list
+        return list
+    }
+
+    fun recordUpdateNotification(context: Context, info: UpdateInfo) {
+        val current = loadUpdateNotifications(context).toMutableList()
+        if (current.any { it.versionCode == info.versionCode }) return
+        current.add(
+            0,
+            AppUpdateNotification(
+                versionCode = info.versionCode,
+                versionName = info.versionName,
+                apkSize = info.apkSize,
+                releaseNotes = info.releaseNotes,
+                timestampMs = System.currentTimeMillis()
+            )
+        )
+        val trimmed = current.sortedByDescending { it.versionCode }.take(10)
+        persistUpdateNotifications(context, trimmed)
+    }
+
+    fun dismissUpdateNotification(context: Context, versionCode: Int) {
+        val updated = loadUpdateNotifications(context).filterNot { it.versionCode == versionCode }
+        persistUpdateNotifications(context, updated)
+    }
+
+    private fun persistUpdateNotifications(context: Context, list: List<AppUpdateNotification>) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString(KEY_UPDATE_NOTIFICATIONS, jsonParser.encodeToString(kotlinx.serialization.builtins.ListSerializer(AppUpdateNotification.serializer()), list))
+            .apply()
+        _updateNotifications.value = list
+    }
+
+    /** Eagerly removes any cached APKs and size preferences older than [latestVersionCode]. */
+    fun pruneOlderUpdates(context: Context, latestVersionCode: Int) {
+        runCatching {
+            val updatesDir = getUpdatesDir(context)
+            val keepName = "snitify_v$latestVersionCode.apk"
+            updatesDir.listFiles()?.forEach { file ->
+                if (file.name.startsWith("snitify_v") && file.name.endsWith(".apk") && file.name != keepName) {
+                    file.delete()
+                }
+            }
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val editor = prefs.edit()
+            prefs.all.keys.forEach { key ->
+                if (key.startsWith(KEY_EXPECTED_APK_SIZE_PREFIX)) {
+                    val code = key.removePrefix(KEY_EXPECTED_APK_SIZE_PREFIX).toIntOrNull()
+                    if (code != null && code < latestVersionCode) {
+                        editor.remove(key)
+                    }
+                }
+            }
+            editor.apply()
+        }
     }
 
     fun getUpdatesDir(context: Context): File {

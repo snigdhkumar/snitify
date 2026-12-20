@@ -127,9 +127,12 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Initialize CipherDeobfuscator and InnerTube client on background so splash Frame 1 never stalls
+        // Initialize CipherDeobfuscator and optional Supabase CloudSync off main thread so splash Frame 1 never stalls
         CoroutineScope(Dispatchers.IO).launch {
             CipherDeobfuscator.initialize(applicationContext)
+        }
+        CoroutineScope(Dispatchers.IO).launch {
+            com.snitrix.snitify.data.sync.CloudSyncProvider.init(applicationContext)
         }
 
         // Bootstrap InnerTube YouTube client locale + visitorData off main thread
@@ -200,6 +203,11 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleDownloadsIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        com.snitrix.snitify.data.sync.CloudSyncProvider.client.onAppForeground()
     }
 
     override fun onResume() {
