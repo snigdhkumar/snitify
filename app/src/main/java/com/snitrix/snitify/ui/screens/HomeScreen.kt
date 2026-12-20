@@ -240,7 +240,6 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp)
         ) {
             // ─── Top Liquid Glass Bar: Avatar + Filter Pills + Notifications/Settings ───
             val greeting = remember {
@@ -256,7 +255,7 @@ fun HomeScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 6.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 com.snitrix.snitify.ui.component.ProfileAvatarButton(
@@ -385,7 +384,7 @@ fun HomeScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 10.dp, bottom = 16.dp)
+                                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp)
                         ) {
                             Text(
                                 text = greeting,
@@ -420,6 +419,7 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(bottom = 22.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 items(shortcuts, key = { "pickup_${it.id}" }) { song ->
@@ -502,7 +502,9 @@ fun HomeScreen(
                         }
                     } else if (isHomeLoading) {
                         item {
-                            SpotifyShortcutsGridSkeleton()
+                            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                                SpotifyShortcutsGridSkeleton()
+                            }
                         }
                     }
 
@@ -526,7 +528,7 @@ fun HomeScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(bottom = 22.dp)
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 22.dp)
                             ) {
                                 Text(
                                     text = "Up next for you",
@@ -703,7 +705,7 @@ fun HomeScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(bottom = 16.dp)
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
                             ) {
                                 Text(
                                     text = "Jump into a session based on your tastes",
@@ -866,7 +868,7 @@ fun HomeScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 10.dp),
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -882,6 +884,7 @@ fun HomeScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
                                     .heightIn(min = 120.dp)
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(if (appColors.isLight) appColors.surface else Color(0xFF181818))
@@ -911,7 +914,7 @@ fun HomeScreen(
                                 state = artistsRowState,
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                contentPadding = PaddingValues(vertical = 4.dp)
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
                             ) {
                                 items(userSelectedArtists, key = { "artist_$it" }) { artistName ->
                                     val customArtistImg = artistImagesMap[artistName]?.ifBlank { null }
@@ -1019,7 +1022,7 @@ fun HomeScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 10.dp),
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1035,6 +1038,7 @@ fun HomeScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
                                     .heightIn(min = 100.dp)
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(GlassSurface)
@@ -1055,7 +1059,7 @@ fun HomeScreen(
                                 state = languagesRowState,
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                contentPadding = PaddingValues(vertical = 4.dp)
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
                             ) {
                                 items(userSelectedLanguages, key = { "lang_$it" }) { languageName ->
                                     val feedTitle = "$languageName Hits"
@@ -1168,7 +1172,7 @@ fun HomeScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 10.dp),
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -1182,7 +1186,7 @@ fun HomeScreen(
                             LazyRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                contentPadding = PaddingValues(vertical = 4.dp)
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
                             ) {
                                 items(shelf.songs, key = { "shelf_${shelf.title}_${it.id}" }) { song ->
                                     Column(
@@ -1262,7 +1266,9 @@ fun HomeScreen(
                         }
                     } else if (isHomeLoading) {
                         item {
-                            SpotifyHomeShelvesSkeleton()
+                            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                                SpotifyHomeShelvesSkeleton()
+                            }
                         }
                     }
                 }

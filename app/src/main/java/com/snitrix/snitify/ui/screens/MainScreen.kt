@@ -147,46 +147,11 @@ fun MainScreen(
     var activeListTracks by remember { mutableStateOf<List<Song>>(emptyList()) }
 
     val coroutineScope = rememberCoroutineScope()
-    val dockPagerState = rememberPagerState(
-        initialPage = when (activeTab) {
-            "search" -> 1
-            "library" -> 2
-            else -> 0
-        },
-        pageCount = { 3 }
-    )
     var isPillDragging by remember { mutableStateOf(false) }
-    val targetDockPage = when (activeTab) {
-        "search" -> 1
-        "library" -> 2
-        "home" -> 0
-        else -> -1
-    }
-
-    // Single owner for dockPagerState transitions (prevents competing animateScrollToPage coroutines
-    // from cancelling each other and leaving the pager stuck between Home and Search).
-    LaunchedEffect(targetDockPage, isPillDragging) {
-        if (targetDockPage < 0 || isPillDragging) return@LaunchedEffect
-        if (dockPagerState.currentPage != targetDockPage ||
-            kotlin.math.abs(dockPagerState.currentPageOffsetFraction) > 0.001f
-        ) {
-            dockPagerState.animateScrollToPage(
-                page = targetDockPage,
-                animationSpec = spring(dampingRatio = 0.92f, stiffness = Spring.StiffnessMedium)
-            )
-        }
-    }
-
-    // Watchdog: if the pager ever rests mid-page (e.g., after returning from Settings), snap it cleanly.
-    LaunchedEffect(dockPagerState.isScrollInProgress, targetDockPage, isPillDragging) {
-        if (targetDockPage >= 0 &&
-            !isPillDragging &&
-            !dockPagerState.isScrollInProgress &&
-            (dockPagerState.currentPage != targetDockPage ||
-                kotlin.math.abs(dockPagerState.currentPageOffsetFraction) > 0.001f)
-        ) {
-            dockPagerState.scrollToPage(targetDockPage)
-        }
+    val dockTab = when (activeTab) {
+        "search" -> "search"
+        "library" -> "library"
+        else -> "home"
     }
     var showArtistSelectionScreen by remember { mutableStateOf(false) }
     var showLanguageSelectionScreen by remember { mutableStateOf(false) }
@@ -243,10 +208,15 @@ fun MainScreen(
     // Background OTA Version Update Checker (silently downloads APK before prompting)
     LaunchedEffect(Unit) {
         val info = com.snitrix.snitify.utils.UpdateManager.checkForUpdates()
-        if (info != null && com.snitrix.snitify.utils.UpdateManager.shouldShowUpdateDialog(context, info)) {
-            val apkFile = com.snitrix.snitify.utils.UpdateManager.downloadUpdate(context, info)
-            if (apkFile != null && com.snitrix.snitify.utils.UpdateManager.shouldShowUpdateDialog(context, info)) {
-                availableUpdateInfo = info
+        if (info != null) {
+            // Eagerly clean older cached APKs (e.g., v11 when v12 arrives) and record in What's New
+            com.snitrix.snitify.utils.UpdateManager.pruneOlderUpdates(context, info.versionCode)
+            com.snitrix.snitify.utils.UpdateManager.recordUpdateNotification(context, info)
+            if (com.snitrix.snitify.utils.UpdateManager.shouldShowUpdateDialog(context, info)) {
+                val apkFile = com.snitrix.snitify.utils.UpdateManager.downloadUpdate(context, info)
+                if (apkFile != null && com.snitrix.snitify.utils.UpdateManager.shouldShowUpdateDialog(context, info)) {
+                    availableUpdateInfo = info
+                }
             }
         }
     }
@@ -368,16 +338,26 @@ fun MainScreen(
                         isPlayerOpen = showNowPlaying
                     )
                 } else {
-                    HorizontalPager(
-                        state = dockPagerState,
-                        userScrollEnabled = false,
-                        beyondViewportPageCount = 1,
+                    AnimatedContent(
+                        targetState = dockTab,
+                        transitionSpec = {
+                            val order = mapOf("home" to 0, "search" to 1, "library" to 2)
+                            val forward = (order[targetState] ?: 0) >= (order[initialState] ?: 0)
+                            if (forward) {
+                                (fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it / 14 })
+                                    .togetherWith(fadeOut(tween(150)) + slideOutHorizontally(tween(200)) { -it / 14 })
+                            } else {
+                                (fadeIn(tween(180)) + slideInHorizontally(tween(220)) { -it / 14 })
+                                    .togetherWith(fadeOut(tween(150)) + slideOutHorizontally(tween(200)) { it / 14 })
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(appColors.background)
-                    ) { page ->
-                        when (page) {
-                            0 -> {
+                            .background(appColors.background),
+                        label = "DockTabTransition"
+                    ) { tab ->
+                        when (tab) {
+                            "home" -> {
                                 AnimatedContent(
                                     targetState = activeListTitle,
                                     transitionSpec = {
@@ -443,7 +423,7 @@ fun MainScreen(
                                     }
                                 }
                             }
-                            1 -> SearchScreen(
+                            "search" -> SearchScreen(
                                 viewModel = viewModel,
                                 mode = SearchScreenMode.GLOBAL,
                                 playlistId = null,
@@ -1364,7 +1344,12 @@ fun MainScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             NotificationScreen(
-                onBack = { showNotificationsScreen = false }
+                onBack = { showNotificationsScreen = false },
+                onOpenAppUpdate = {
+                    showNotificationsScreen = false
+                    settingsInitialSubScreen = SettingsSubScreen.APP_UPDATE
+                    viewModel.selectTab("settings")
+                }
             )
         }
 

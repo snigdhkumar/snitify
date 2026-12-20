@@ -335,40 +335,59 @@ fun SettingsMainStep(
                             .padding(top = 12.dp, bottom = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        if (avatarPath != null && File(avatarPath!!).exists()) {
-                            Image(
-                                painter = rememberAsyncImagePainter(model = File(avatarPath!!)),
-                                contentDescription = "Profile",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(84.dp)
-                                    .clip(CircleShape)
-                                    .border(1.5.dp, appColors.divider, CircleShape)
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(84.dp)
-                                    .clip(CircleShape)
-                                    .background(appColors.surface),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                val initial = displayName.trim().firstOrNull()?.uppercaseChar()
-                                if (initial != null && initial.isLetterOrDigit()) {
-                                    Text(
-                                        text = initial.toString(),
-                                        color = appColors.onBackground,
-                                        fontSize = 34.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = CircularSp
-                                    )
-                                } else {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.encore_icon_user_24),
-                                        contentDescription = "Profile",
-                                        tint = appColors.onSurfaceVariant,
-                                        modifier = Modifier.size(40.dp)
-                                    )
+                        val authState by com.snitrix.snitify.data.sync.CloudSyncProvider.client.authState.collectAsState()
+                        val googleAvatarUrl = (authState as? com.snitrix.snitify.data.sync.CloudAuthState.SignedIn)?.avatarUrl?.takeIf { it.isNotBlank() }
+                        val localAvatarFile = avatarPath?.let { File(it) }?.takeIf { it.exists() }
+                        when {
+                            localAvatarFile != null -> {
+                                Image(
+                                    painter = rememberAsyncImagePainter(model = localAvatarFile),
+                                    contentDescription = "Profile",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(84.dp)
+                                        .clip(CircleShape)
+                                        .border(1.5.dp, appColors.divider, CircleShape)
+                                )
+                            }
+                            googleAvatarUrl != null -> {
+                                com.snitrix.snitify.ui.component.SpotifyAsyncImage(
+                                    model = googleAvatarUrl,
+                                    contentDescription = "Profile",
+                                    contentScale = ContentScale.Crop,
+                                    shape = CircleShape,
+                                    fallbackIconRes = R.drawable.encore_icon_user_24,
+                                    modifier = Modifier
+                                        .size(84.dp)
+                                        .clip(CircleShape)
+                                        .border(1.5.dp, appColors.divider, CircleShape)
+                                )
+                            }
+                            else -> {
+                                Box(
+                                    modifier = Modifier
+                                        .size(84.dp)
+                                        .clip(CircleShape)
+                                        .background(appColors.surface),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    val initial = displayName.trim().firstOrNull()?.uppercaseChar()
+                                    if (initial != null && initial.isLetterOrDigit()) {
+                                        Text(
+                                            text = initial.toString(),
+                                            color = appColors.onBackground,
+                                            fontSize = 34.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = CircularSp
+                                        )
+                                    } else {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.encore_icon_user_24),
+                                            contentDescription = "Profile",
+                                            tint = appColors.onSurfaceVariant,
+                                            modifier = Modifier.size(40.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

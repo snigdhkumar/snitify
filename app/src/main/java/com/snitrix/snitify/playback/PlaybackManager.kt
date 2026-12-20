@@ -267,7 +267,50 @@ object PlaybackManager {
     }
 
     private var streamRetryCount: Int = 0
+    private var consecutiveSkipFailures: Int = 0
     private const val MAX_STREAM_RETRIES = 2
+    private const val MAX_CONSECUTIVE_SKIP_FAILURES = 3
+
+    private fun isNetworkAvailable(context: Context): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun isNetworkOrTimeoutError(error: androidx.media3.common.PlaybackException): Boolean {
+        if (error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+            error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+            error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_TIMEOUT
+        ) {
+            return true
+        }
+        var cause: Throwable? = error.cause
+        var depth = 0
+        while (cause != null && depth < 6) {
+            if (cause is java.net.SocketTimeoutException ||
+                cause is java.net.UnknownHostException ||
+                cause is java.net.ConnectException
+            ) {
+                return true
+            }
+            cause = cause.cause
+            depth++
+        }
+        return false
+    }
+
+    private fun isHttp403Error(error: androidx.media3.common.PlaybackException): Boolean {
+        if (error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
+            val httpCause = error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
+            if (httpCause == null || httpCause.responseCode == 403) return true
+        }
+        return error.message?.contains("403") == true
+    }
 
     fun shouldKeepServiceAlive(): Boolean {
         return isPlayRequested || isResolvingUrl || isPlaying() || hasPlayableMedia()
@@ -356,6 +399,7 @@ object PlaybackManager {
                         if (isPlaying) {
                             isPlayRequested = true
                             streamRetryCount = 0
+                            consecutiveSkipFailures = 0
                             startProgressPolling()
                             startPlaybackService(promoteForeground = false)
                         } else {
@@ -394,9 +438,38 @@ object PlaybackManager {
                         Timber.tag(TAG).e(error, "ExoPlayer error (code=${error.errorCode}): ${error.message}")
                         val retryId = lastRequestedSongId
                         val ctx = appContext
+                        val online = ctx != null && isNetworkAvailable(ctx)
+                        val networkOrTimeout = !online || isNetworkOrTimeoutError(error)
+
+                        // Mark WEB_REMIX failed on HTTP 403 so the retry switches to fallback clients
+                        if (retryId != null && isHttp403Error(error)) {
+                            Timber.tag(TAG).w("HTTP 403 on $retryId — marking WEB_REMIX failed for fallback")
+                            YTPlayerUtils.markWebRemixFailed(retryId)
+                        }
+
+                        // Offline: pause immediately without skipping through the queue
+                        if (!online && ctx != null && lastLocalPath == null) {
+                            isPlayRequested = false
+                            streamRetryCount = 0
+                            consecutiveSkipFailures = 0
+                            notifyStateChange()
+                            runCatching {
+                                android.widget.Toast.makeText(
+                                    ctx.applicationContext,
+                                    "No internet connection. Tap play to retry.",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            return
+                        }
+
                         if (streamRetryCount < MAX_STREAM_RETRIES && retryId != null && ctx != null && lastLocalPath == null && isPlayRequested) {
                             val attempt = ++streamRetryCount
-                            val backoffMs = if (attempt == 1) 1_000L else 2_500L
+                            val backoffMs = if (networkOrTimeout) {
+                                if (attempt == 1) 1_500L else 3_500L
+                            } else {
+                                if (attempt == 1) 1_000L else 2_500L
+                            }
                             val savedPosition = currentPosition.coerceAtLeast(0L)
                             streamUrlCache.remove(retryId)
                             Timber.tag(TAG).i("Attempting stream recovery ($attempt/$MAX_STREAM_RETRIES) for $retryId at ${savedPosition}ms in ${backoffMs}ms")
@@ -410,10 +483,45 @@ object PlaybackManager {
                             }
                             return
                         }
+
                         streamRetryCount = 0
-                        scope.launch(Dispatchers.Main) {
-                            if (isPlayRequested) {
-                                trackEndedListener?.invoke()
+
+                        // Slow / timeout connection: stay on the current track instead of skipping
+                        if (networkOrTimeout) {
+                            isPlayRequested = false
+                            notifyStateChange()
+                            if (ctx != null) {
+                                runCatching {
+                                    android.widget.Toast.makeText(
+                                        ctx.applicationContext,
+                                        "Connection is slow. Tap play to retry.",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                            return
+                        }
+
+                        // Unplayable track circuit breaker: cap auto-skip at 3 consecutive failures
+                        if (isPlayRequested && consecutiveSkipFailures < MAX_CONSECUTIVE_SKIP_FAILURES) {
+                            consecutiveSkipFailures++
+                            scope.launch(Dispatchers.Main) {
+                                if (isPlayRequested) {
+                                    trackEndedListener?.invoke()
+                                }
+                            }
+                        } else {
+                            isPlayRequested = false
+                            consecutiveSkipFailures = 0
+                            notifyStateChange()
+                            if (ctx != null) {
+                                runCatching {
+                                    android.widget.Toast.makeText(
+                                        ctx.applicationContext,
+                                        "Playback paused after repeated failures.",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             }
                         }
                     }
@@ -679,16 +787,43 @@ object PlaybackManager {
                 val item = createMediaItem(videoId, localPath, title, artist, notifArtUrl, Uri.parse(streamUrl))
                 playMediaItem(item)
             } else {
-                notifyStateChange()
-                runCatching {
-                    android.widget.Toast.makeText(
-                        context.applicationContext,
-                        "Couldn't load track — skipping...",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
+                val online = isNetworkAvailable(context)
+                if (!online) {
+                    isPlayRequested = false
+                    consecutiveSkipFailures = 0
+                    notifyStateChange()
+                    runCatching {
+                        android.widget.Toast.makeText(
+                            context.applicationContext,
+                            "No internet connection. Tap play to retry.",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    return@launch
                 }
-                // Advance cleanly instead of clearing media items and killing the background queue
-                trackEndedListener?.invoke()
+                if (consecutiveSkipFailures < MAX_CONSECUTIVE_SKIP_FAILURES) {
+                    consecutiveSkipFailures++
+                    notifyStateChange()
+                    runCatching {
+                        android.widget.Toast.makeText(
+                            context.applicationContext,
+                            "Couldn't load track — skipping...",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    trackEndedListener?.invoke()
+                } else {
+                    isPlayRequested = false
+                    consecutiveSkipFailures = 0
+                    notifyStateChange()
+                    runCatching {
+                        android.widget.Toast.makeText(
+                            context.applicationContext,
+                            "Playback paused after repeated failures.",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
             }
         }
     }

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -12,10 +14,23 @@ android {
         applicationId = "com.snitrix.snitify"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10
-        versionName = "10.0"
+        versionCode = 11
+        versionName = "11.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        val localProps = Properties().apply {
+            val propsFile = rootProject.file("local.properties")
+            if (propsFile.exists()) propsFile.inputStream().use { load(it) }
+        }
+        fun optionalConfig(key: String): String =
+            (localProps.getProperty(key) ?: System.getenv(key) ?: "")
+                .trim()
+                .replace("\"", "")
+
+        buildConfigField("String", "SUPABASE_URL", "\"${optionalConfig("SUPABASE_URL")}\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${optionalConfig("SUPABASE_PUBLISHABLE_KEY")}\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${optionalConfig("GOOGLE_WEB_CLIENT_ID")}\"")
     }
 
     signingConfigs {
@@ -26,9 +41,19 @@ android {
                 file("snitifykeystore")
             ).firstOrNull { it.exists() } ?: rootProject.file("../snitifykeystore")
             storeFile = keystoreFile
-            storePassword = project.findProperty("SNITIFY_STORE_PASSWORD") as String? ?: "123456"
-            keyAlias = project.findProperty("SNITIFY_KEY_ALIAS") as String? ?: "key0"
-            keyPassword = project.findProperty("SNITIFY_KEY_PASSWORD") as String? ?: "654321"
+            val localProps = Properties().apply {
+                val f = rootProject.file("local.properties")
+                if (f.exists()) f.inputStream().use { load(it) }
+            }
+            storePassword = (project.findProperty("SNITIFY_STORE_PASSWORD") as String?)
+                ?: localProps.getProperty("SNITIFY_STORE_PASSWORD")
+                ?: System.getenv("SNITIFY_STORE_PASSWORD")
+            keyAlias = (project.findProperty("SNITIFY_KEY_ALIAS") as String?)
+                ?: localProps.getProperty("SNITIFY_KEY_ALIAS")
+                ?: System.getenv("SNITIFY_KEY_ALIAS")
+            keyPassword = (project.findProperty("SNITIFY_KEY_PASSWORD") as String?)
+                ?: localProps.getProperty("SNITIFY_KEY_PASSWORD")
+                ?: System.getenv("SNITIFY_KEY_PASSWORD")
         }
     }
 
@@ -83,6 +108,14 @@ dependencies {
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.fragment:fragment-ktx:1.8.2")
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(platform(libs.supabase.bom))
+    implementation(libs.supabase.auth)
+    implementation(libs.supabase.postgrest)
+    implementation(libs.ktor.client.okhttp)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.googleid)
+    implementation(libs.androidx.work.runtime)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

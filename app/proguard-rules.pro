@@ -69,3 +69,15 @@
 -dontwarn timber.**
 -dontwarn okhttp3.**
 -dontwarn okio.**
+
+# Supabase, Credential Manager, Google ID, WorkManager & Room
+-keep class com.snitrix.snitify.data.sync.** { *; }
+-keep class androidx.work.** { *; }
+-keep class * extends androidx.work.ListenableWorker { public <init>(android.content.Context, androidx.work.WorkerParameters); }
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-keep class io.github.jan.supabase.** { *; }
+-dontwarn io.github.jan.supabase.**
+-dontwarn androidx.credentials.**
+-dontwarn com.google.android.libraries.identity.googleid.**

@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -71,9 +72,13 @@ import coil.compose.rememberAsyncImagePainter
 import com.snitrix.snitify.R
 import com.snitrix.snitify.data.db.MonthlyListeningStats
 import com.snitrix.snitify.ui.component.SpotifyAsyncImage
-import com.snitrix.snitify.ui.screens.settings.components.SpotifySwitch
+import com.snitrix.snitify.ui.screens.settings.components.SpotifySectionHeader
+import com.snitrix.snitify.ui.screens.settings.components.SpotifySettingActionRow
 import com.snitrix.snitify.ui.theme.CircularSp
 import com.snitrix.snitify.ui.viewmodel.MusicViewModel
+import com.snitrix.snitify.data.sync.CloudAuthState
+import com.snitrix.snitify.data.sync.CloudSyncProvider
+import com.snitrix.snitify.data.sync.SyncStatus
 import com.snitrix.snitify.utils.ProfileManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -90,7 +95,6 @@ fun ProfileScreen(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val prefs = remember { context.getSharedPreferences("snitify_settings", Context.MODE_PRIVATE) }
     val displayName by ProfileManager.displayName.collectAsState()
     val bio by ProfileManager.bio.collectAsState()
     val avatarPath by ProfileManager.avatarPath.collectAsState()
@@ -101,18 +105,8 @@ fun ProfileScreen(
     val stats = viewModel?.monthlyListeningStats?.collectAsState()?.value
         ?: MonthlyListeningStats(0L, 0, null, 0, emptyList())
 
-    var isAutoplayEnabled by remember { mutableStateOf(prefs.getBoolean("playback_autoplay", true)) }
-    var isSyncedLyricsEnabled by remember { mutableStateOf(prefs.getBoolean("lyrics_synced", true)) }
-    var downloadsBytes by remember { mutableLongStateOf(0L) }
-    var cacheBytes by remember { mutableLongStateOf(0L) }
-
     LaunchedEffect(Unit) {
         viewModel?.refreshListeningStats()
-        withContext(Dispatchers.IO) {
-            val dlDir = File(context.filesDir, "downloads")
-            downloadsBytes = computeDirBytes(dlDir) + computeDirBytes(File(context.filesDir, "covers"))
-            cacheBytes = computeDirBytes(context.cacheDir)
-        }
     }
 
     var showEditDialog by remember { mutableStateOf(false) }
@@ -169,221 +163,192 @@ fun ProfileScreen(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
-
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable { showEditDialog = true },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.encore_icon_edit_24),
-                    contentDescription = "Edit Profile",
-                    tint = appColors.onBackground,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
         }
 
         val profileListState = rememberLazyListState()
-        val density = LocalDensity.current
-        val collapseThresholdPx = with(density) { 180.dp.toPx() }
-        val collapseFraction by remember {
-            derivedStateOf {
-                if (profileListState.firstVisibleItemIndex > 0) 1f
-                else (profileListState.firstVisibleItemScrollOffset.toFloat() / collapseThresholdPx).coerceIn(0f, 1f)
-            }
+        val authState by CloudSyncProvider.client.authState.collectAsState()
+        val signedInState = authState as? CloudAuthState.SignedIn
+        val customAvatarFile = remember(avatarPath) {
+            avatarPath?.let { File(it) }?.takeIf { it.exists() }
         }
 
         LazyColumn(
             state = profileListState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 16.dp, bottom = bottomPadding),
-            horizontalAlignment = Alignment.CenterHorizontally
+            contentPadding = PaddingValues(top = 12.dp, bottom = bottomPadding),
+            horizontalAlignment = Alignment.Start
         ) {
+            // ── Horizontal Profile Header (inspired by reference HTML, app theme colors, no cards) ──
             item {
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Profile Avatar Container with Scroll-to-Fade
-                val avatarAlpha = lerp(1f, 0.2f, collapseFraction)
-                val avatarScale = lerp(1f, 0.8f, collapseFraction)
-                val avatarTranslateY = lerp(0f, -40f, collapseFraction)
-                Box(
+                Column(
                     modifier = Modifier
-                        .size(120.dp)
-                        .graphicsLayer {
-                            alpha = avatarAlpha
-                            scaleX = avatarScale
-                            scaleY = avatarScale
-                            translationY = avatarTranslateY
-                        }
-                        .clickable { photoPickerLauncher.launch("image/*") },
-                    contentAlignment = Alignment.BottomEnd
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
                 ) {
-                    if (avatarPath != null && File(avatarPath!!).exists()) {
-                        Image(
-                            painter = rememberAsyncImagePainter(model = File(avatarPath!!)),
-                            contentDescription = "Profile Picture",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(120.dp)
-                                .clip(CircleShape)
-                                .border(2.dp, appColors.divider, CircleShape)
-                        )
-                    } else {
-                        // Spotify Default User Initial / Icon Circle
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        // Large Circular Avatar: Custom local file -> Google account URL -> Initial fallback
                         Box(
                             modifier = Modifier
-                                .size(120.dp)
-                                .clip(CircleShape)
-                                .background(appColors.surface),
-                            contentAlignment = Alignment.Center
+                                .size(104.dp)
+                                .clickable { photoPickerLauncher.launch("image/*") },
+                            contentAlignment = Alignment.BottomEnd
                         ) {
-                            val initial = displayName.trim().firstOrNull()?.uppercaseChar()
-                            if (initial != null && initial.isLetterOrDigit()) {
-                                Text(
-                                    text = initial.toString(),
-                                    color = appColors.onBackground,
-                                    fontSize = 44.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            } else {
+                            when {
+                                customAvatarFile != null -> {
+                                    Image(
+                                        painter = rememberAsyncImagePainter(model = customAvatarFile),
+                                        contentDescription = "Profile Picture",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(104.dp)
+                                            .clip(CircleShape)
+                                            .border(1.5.dp, appColors.divider, CircleShape)
+                                    )
+                                }
+                                !signedInState?.avatarUrl.isNullOrBlank() -> {
+                                    SpotifyAsyncImage(
+                                        model = signedInState?.avatarUrl,
+                                        contentDescription = "Google Profile Picture",
+                                        contentScale = ContentScale.Crop,
+                                        shape = CircleShape,
+                                        fallbackIconRes = R.drawable.encore_icon_user_24,
+                                        modifier = Modifier
+                                            .size(104.dp)
+                                            .clip(CircleShape)
+                                            .border(1.5.dp, appColors.divider, CircleShape)
+                                    )
+                                }
+                                else -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(104.dp)
+                                            .clip(CircleShape)
+                                            .background(appColors.primaryAccent.copy(alpha = 0.22f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        val initial = displayName.trim().firstOrNull()?.uppercaseChar()
+                                        if (initial != null && initial.isLetterOrDigit()) {
+                                            Text(
+                                                text = initial.toString(),
+                                                color = appColors.onBackground,
+                                                fontSize = 44.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontFamily = CircularSp
+                                            )
+                                        } else {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.encore_icon_user_24),
+                                                contentDescription = "Profile",
+                                                tint = appColors.onBackground,
+                                                modifier = Modifier.size(48.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(appColors.primaryAccent)
+                                    .border(2.dp, appColors.background, CircleShape)
+                                    .clickable { showEditDialog = true },
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Icon(
-                                    painter = painterResource(id = R.drawable.encore_icon_user_24),
-                                    contentDescription = "Profile",
-                                    tint = appColors.onSurfaceVariant,
-                                    modifier = Modifier.size(54.dp)
+                                    painter = painterResource(id = R.drawable.encore_icon_edit_24),
+                                    contentDescription = "Edit profile",
+                                    tint = if (appColors.isLight) Color.White else Color.Black,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
+
+                        // Name, email, bio & inline stats
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = displayName,
+                                color = appColors.onBackground,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = CircularSp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            if (signedInState != null && signedInState.email.isNotBlank()) {
+                                Text(
+                                    text = signedInState.email,
+                                    color = appColors.onSurfaceVariant,
+                                    fontSize = 12.5.sp,
+                                    fontFamily = CircularSp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            } else if (bio.isNotBlank()) {
+                                Text(
+                                    text = bio,
+                                    color = appColors.onSurfaceVariant,
+                                    fontSize = 13.sp,
+                                    fontFamily = CircularSp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Text(
+                                text = "${playlists.size} playlists  ·  ${favorites.size} liked  ·  ${downloadedSongs.size} saved",
+                                color = appColors.onSurfaceVariant,
+                                fontSize = 12.5.sp,
+                                fontFamily = CircularSp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
                     }
 
-                    // Camera/Edit Badge
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(appColors.primaryAccent)
-                            .border(2.dp, appColors.background, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.encore_icon_edit_24),
-                            contentDescription = "Change photo",
-                            tint = Color.Black,
-                            modifier = Modifier.size(18.dp)
+                    if (signedInState != null && bio.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = bio,
+                            color = appColors.onSurfaceVariant,
+                            fontSize = 13.5.sp,
+                            fontFamily = CircularSp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // Display Name
-                Text(
-                    text = displayName,
-                    color = appColors.onBackground,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Bio / Tagline
-                Text(
-                    text = bio,
-                    color = appColors.onSurfaceVariant,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Normal,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // "Edit profile" Pill Button (Spotify Style)
-                OutlinedButton(
-                    onClick = { showEditDialog = true },
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, appColors.onSurfaceVariant.copy(alpha = 0.5f)),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color.Transparent,
-                        contentColor = appColors.onBackground
-                    ),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                    modifier = Modifier.heightIn(min = AppDimens.CompactButtonMinHeight)
-                ) {
-                    Text(
-                        text = "Edit profile",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(36.dp))
-
-                // Offline Library Overview / Statistics
-                Row(
+                // This Month section first (flat inline stats, no lines/cards)
+                Spacer(modifier = Modifier.height(26.dp))
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (appColors.isLight) appColors.surfaceLowest else appColors.surfaceLow)
-                        .border(1.dp, appColors.divider, RoundedCornerShape(16.dp))
-                        .padding(vertical = 18.dp, horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ProfileStatItem(
-                        count = playlists.size,
-                        label = "PLAYLISTS"
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(32.dp)
-                            .background(appColors.divider)
-                    )
-
-                    ProfileStatItem(
-                        count = favorites.size,
-                        label = "LIKED SONGS"
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(32.dp)
-                            .background(appColors.divider)
-                    )
-
-                    ProfileStatItem(
-                        count = downloadedSongs.size,
-                        label = "DOWNLOADS"
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(22.dp))
-
-                // Monthly Listening Capsule (Real SQLite stats)
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
+                        .padding(horizontal = 20.dp),
                     horizontalAlignment = Alignment.Start
                 ) {
                     Text(
                         text = "This Month",
                         color = appColors.onBackground,
-                        fontSize = 16.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = CircularSp
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         val totalMins = (stats.totalListenedMs / 60_000L).toInt()
                         val timeText = if (totalMins >= 60) {
@@ -391,30 +356,15 @@ fun ProfileScreen(
                         } else {
                             "$totalMins min"
                         }
-                        CapsuleStatTile(
-                            value = timeText,
-                            label = "Listened",
-                            modifier = Modifier.weight(1f),
-                            appColors = appColors
-                        )
-                        CapsuleStatTile(
-                            value = stats.topArtist ?: "—",
-                            label = "Top Artist",
-                            modifier = Modifier.weight(1f),
-                            appColors = appColors
-                        )
-                        CapsuleStatTile(
-                            value = "${stats.streakDays} d",
-                            label = "Streak",
-                            modifier = Modifier.weight(1f),
-                            appColors = appColors
-                        )
+                        FlatStatItem(value = timeText, label = "Listened", modifier = Modifier.weight(1f))
+                        FlatStatItem(value = stats.topArtist ?: "—", label = "Top Artist", modifier = Modifier.weight(1f))
+                        FlatStatItem(value = "${stats.streakDays} d", label = "Streak", modifier = Modifier.weight(1f))
                     }
                 }
 
                 // Top Artists This Month
                 if (stats.topArtists.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(22.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.Start
@@ -424,10 +374,12 @@ fun ProfileScreen(
                             color = appColors.onBackground,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = CircularSp
+                            fontFamily = CircularSp,
+                            modifier = Modifier.padding(horizontal = 20.dp)
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         LazyRow(
+                            contentPadding = PaddingValues(horizontal = 20.dp),
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             items(stats.topArtists, key = { it.artist }) { artistStat ->
@@ -462,186 +414,11 @@ fun ProfileScreen(
                     }
                 }
 
-                // Quick Audio Controls (Real settings)
-                Spacer(modifier = Modifier.height(22.dp))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(if (appColors.isLight) appColors.surfaceLowest else appColors.surfaceLow)
-                        .border(1.dp, appColors.divider, RoundedCornerShape(18.dp))
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text(
-                        text = "Audio & Playback",
-                        color = appColors.onBackground,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = CircularSp
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Autoplay",
-                                color = appColors.onBackground,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                fontFamily = CircularSp
-                            )
-                            Text(
-                                text = "Keep playing similar tracks when your queue ends",
-                                color = appColors.onSurfaceVariant,
-                                fontSize = 12.sp,
-                                fontFamily = CircularSp
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        SpotifySwitch(
-                            checked = isAutoplayEnabled,
-                            onCheckedChange = {
-                                isAutoplayEnabled = it
-                                prefs.edit().putBoolean("playback_autoplay", it).apply()
-                            }
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Synchronized lyrics",
-                                color = appColors.onBackground,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                fontFamily = CircularSp
-                            )
-                            Text(
-                                text = "Highlight lyrics in real time during playback",
-                                color = appColors.onSurfaceVariant,
-                                fontSize = 12.sp,
-                                fontFamily = CircularSp
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        SpotifySwitch(
-                            checked = isSyncedLyricsEnabled,
-                            onCheckedChange = {
-                                isSyncedLyricsEnabled = it
-                                prefs.edit().putBoolean("lyrics_synced", it).apply()
-                            }
-                        )
-                    }
-                }
-
-                // Real Offline Storage Card
-                Spacer(modifier = Modifier.height(16.dp))
-                val totalBytes = (downloadsBytes + cacheBytes).coerceAtLeast(1L)
-                val dlFraction = (downloadsBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(if (appColors.isLight) appColors.surfaceLowest else appColors.surfaceLow)
-                        .border(1.dp, appColors.divider, RoundedCornerShape(18.dp))
-                        .padding(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "App Storage Used",
-                            color = appColors.onBackground,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = CircularSp
-                        )
-                        Text(
-                            text = "${formatBytes(downloadsBytes + cacheBytes)} · ${downloadedSongs.size} tracks",
-                            color = appColors.onSurfaceVariant,
-                            fontSize = 12.sp,
-                            fontFamily = CircularSp
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(if (appColors.isLight) appColors.surfaceHighest else Color(0xFF2B2B2E))
-                    ) {
-                        if (downloadsBytes > 0L) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .weight(dlFraction.coerceAtLeast(0.02f))
-                                    .background(appColors.primaryAccent)
-                            )
-                        }
-                        if (cacheBytes > 0L) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .weight((1f - dlFraction).coerceAtLeast(0.02f))
-                                    .background(appColors.onSurfaceVariant.copy(alpha = 0.45f))
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Downloads: ${formatBytes(downloadsBytes)}",
-                            color = appColors.primaryAccent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            fontFamily = CircularSp
-                        )
-                        Text(
-                            text = "Cache: ${formatBytes(cacheBytes)}",
-                            color = appColors.onSurfaceVariant,
-                            fontSize = 12.sp,
-                            fontFamily = CircularSp
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (appColors.isLight) appColors.surface else Color(0xFF262629))
-                            .clickable(enabled = cacheBytes > 0L) {
-                                coroutineScope.launch {
-                                    withContext(Dispatchers.IO) {
-                                        deleteDirContents(context.cacheDir)
-                                        cacheBytes = computeDirBytes(context.cacheDir)
-                                    }
-                                    Toast.makeText(context, "Cache cleared", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (cacheBytes > 0L) "Clear Cache (${formatBytes(cacheBytes)})" else "Cache Cleared",
-                            color = if (cacheBytes > 0L) appColors.onBackground else appColors.onSurfaceVariant,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = CircularSp
-                        )
-                    }
-                }
-
-
+                // Account section afterwards (styled cleanly like Media Quality — zero divider lines!)
+                CloudSyncAccountSection(
+                    viewModel = viewModel,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -711,7 +488,7 @@ private fun EditProfileDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = if (dialogColors.isLight) dialogColors.surfaceLowest else Color(0xFF242424),
+        containerColor = if (dialogColors.isLight) dialogColors.surfaceLowest else Color(0xFF181818),
         title = {
             Text(
                 text = "Edit Profile",
@@ -802,67 +579,306 @@ private fun EditProfileDialog(
     )
 }
 
+private fun formatLastSynced(lastSyncedAtMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+    val diffMs = (nowMs - lastSyncedAtMs).coerceAtLeast(0L)
+    if (diffMs < 60_000L) return "Synced just now"
+
+    val lastCal = java.util.Calendar.getInstance().apply { timeInMillis = lastSyncedAtMs }
+    val nowCal = java.util.Calendar.getInstance().apply { timeInMillis = nowMs }
+    val sameYear = lastCal.get(java.util.Calendar.YEAR) == nowCal.get(java.util.Calendar.YEAR)
+    val sameDay = sameYear &&
+        lastCal.get(java.util.Calendar.DAY_OF_YEAR) == nowCal.get(java.util.Calendar.DAY_OF_YEAR)
+
+    if (sameDay) {
+        val mins = diffMs / 60_000L
+        if (mins < 60L) return "Synced $mins ${if (mins == 1L) "minute" else "minutes"} ago"
+        val hours = mins / 60L
+        return "Synced $hours ${if (hours == 1L) "hour" else "hours"} ago"
+    }
+
+    val pattern = if (sameYear) "dd:MMM:HH:mm" else "dd:MMM:yyyy:HH:mm"
+    val fmt = java.text.SimpleDateFormat(pattern, java.util.Locale.ENGLISH)
+    return "Synced ${fmt.format(lastCal.time)}"
+}
+
 @Composable
-private fun CapsuleStatTile(
+private fun FlatStatItem(
     value: String,
     label: String,
-    appColors: com.snitrix.snitify.ui.theme.AppThemeColors,
     modifier: Modifier = Modifier
 ) {
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (appColors.isLight) appColors.surfaceLowest else appColors.surfaceLow)
-            .border(1.dp, appColors.divider, RoundedCornerShape(14.dp))
-            .padding(horizontal = 10.dp, vertical = 12.dp),
+        modifier = modifier.padding(horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = value,
             color = appColors.onBackground,
-            fontSize = 15.sp,
+            fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = CircularSp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
             color = appColors.onSurfaceVariant,
-            fontSize = 11.sp,
+            fontSize = 11.5.sp,
             fontFamily = CircularSp
         )
     }
 }
 
-private fun computeDirBytes(dir: File): Long {
-    if (!dir.exists()) return 0L
-    if (dir.isFile) return dir.length()
-    var sum = 0L
-    dir.listFiles()?.forEach { child ->
-        sum += if (child.isDirectory) computeDirBytes(child) else child.length()
-    }
-    return sum
-}
+@Composable
+private fun CloudSyncAccountSection(
+    viewModel: MusicViewModel?,
+    modifier: Modifier = Modifier
+) {
+    val client = CloudSyncProvider.client
+    if (!client.isConfigured) return
 
-private fun deleteDirContents(dir: File) {
-    if (!dir.exists() || !dir.isDirectory) return
-    dir.listFiles()?.forEach { child ->
-        if (child.isDirectory) {
-            deleteDirContents(child)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val appColors = com.snitrix.snitify.ui.theme.LocalAppThemeColors.current
+    val authState by client.authState.collectAsState()
+    val syncState by client.syncState.collectAsState()
+    var showSignOutDialog by remember { mutableStateOf(false) }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
+    var isDeletingAccount by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+    ) {
+        SpotifySectionHeader(title = "Account")
+
+        when (val state = authState) {
+            is CloudAuthState.Disabled -> Unit
+            is CloudAuthState.SigningIn -> {
+                Text(
+                    text = "Signing in with Google...",
+                    color = appColors.onSurfaceVariant,
+                    fontSize = 13.5.sp,
+                    fontFamily = CircularSp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                )
+            }
+            is CloudAuthState.SignedOut -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            scope.launch {
+                                client.signInWithGoogle(context)
+                                    .onSuccess {
+                                        viewModel?.refreshAllData()
+                                        Toast.makeText(context, "Signed in & synced", Toast.LENGTH_SHORT).show()
+                                    }
+                                    .onFailure { err ->
+                                        if (err !is androidx.credentials.exceptions.GetCredentialCancellationException) {
+                                            Toast.makeText(context, "Sign-in failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    com.snitrix.snitify.ui.screens.onboarding.GoogleLogoMark(
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Sign in with Google",
+                            color = appColors.onBackground,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = CircularSp
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "Back up and restore your liked songs, playlists, and followed podcasts.",
+                            color = appColors.onSurfaceVariant,
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                            fontFamily = CircularSp
+                        )
+                    }
+                }
+            }
+            is CloudAuthState.SignedIn -> {
+                val statusText = when (val s = syncState) {
+                    is SyncStatus.Syncing -> "Syncing..."
+                    is SyncStatus.Synced -> formatLastSynced(s.lastSyncedAtMs)
+                    is SyncStatus.Error -> "Sync paused: ${s.message.take(60)}"
+                    SyncStatus.Idle -> "Ready to sync"
+                }
+
+                SpotifySettingActionRow(
+                    title = "Email",
+                    subtitle = state.email.ifBlank { "Google account" },
+                    onClick = {}
+                )
+
+                SpotifySettingActionRow(
+                    title = "Cloud sync",
+                    subtitle = statusText,
+                    trailingText = if (syncState is SyncStatus.Syncing) "Syncing..." else "Sync now",
+                    onClick = {
+                        if (syncState !is SyncStatus.Syncing) {
+                            scope.launch {
+                                client.syncNow(forceFullPull = false)
+                                    .onSuccess {
+                                        viewModel?.refreshAllData()
+                                        Toast.makeText(context, "Library synced", Toast.LENGTH_SHORT).show()
+                                    }
+                                    .onFailure { err ->
+                                        Toast.makeText(context, "Sync failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                                    }
+                            }
+                        }
+                    }
+                )
+
+                SpotifySettingActionRow(
+                    title = "Sign out",
+                    subtitle = "Clears local app data and returns to the welcome screen.",
+                    onClick = { showSignOutDialog = true }
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !isDeletingAccount) { showDeleteAccountDialog = true }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isDeletingAccount) "Deleting account..." else "Delete account",
+                            color = Color(0xFFFF5252),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = CircularSp
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "Permanently remove your account and all synced data.",
+                            color = appColors.onSurfaceVariant,
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                            fontFamily = CircularSp
+                        )
+                    }
+                }
+            }
         }
-        runCatching { child.delete() }
     }
-}
 
-private fun formatBytes(bytes: Long): String {
-    if (bytes <= 0L) return "0 MB"
-    val mb = bytes / (1024.0 * 1024.0)
-    return if (mb >= 1024.0) {
-        String.format(java.util.Locale.US, "%.2f GB", mb / 1024.0)
-    } else {
-        String.format(java.util.Locale.US, "%.1f MB", mb)
+    if (showSignOutDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutDialog = false },
+            containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
+            title = {
+                Text(
+                    text = "Sign out?",
+                    color = appColors.onBackground,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Do you really want to sign out? This will clear local app data and send you back to the welcome screen.",
+                    color = appColors.onSurfaceVariant,
+                    fontSize = 14.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSignOutDialog = false
+                        scope.launch {
+                            client.signOut(clearLocalLibrary = true)
+                            viewModel?.refreshAllData()
+                            Toast.makeText(context, "Signed out", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                ) {
+                    Text("Sign out", color = Color(0xFFFF5252), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showSignOutDialog = false }
+                ) {
+                    Text("Cancel", color = appColors.onBackground, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
+    }
+
+    if (showDeleteAccountDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!isDeletingAccount) showDeleteAccountDialog = false },
+            containerColor = if (appColors.isLight) appColors.surfaceLowest else Color(0xFF1E1E1E),
+            title = {
+                Text(
+                    text = "Delete account?",
+                    color = appColors.onBackground,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "This permanently deletes your Snitify account and all synced data. This cannot be undone.",
+                    color = appColors.onSurfaceVariant,
+                    fontSize = 14.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isDeletingAccount,
+                    onClick = {
+                        isDeletingAccount = true
+                        scope.launch {
+                            client.deleteAccount()
+                                .onSuccess {
+                                    isDeletingAccount = false
+                                    showDeleteAccountDialog = false
+                                    viewModel?.refreshAllData()
+                                    Toast.makeText(context, "Account deleted", Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure { err ->
+                                    isDeletingAccount = false
+                                    Toast.makeText(
+                                        context,
+                                        "Delete failed: ${err.message}",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                        }
+                    }
+                ) {
+                    Text(
+                        text = if (isDeletingAccount) "Deleting..." else "Delete permanently",
+                        color = Color(0xFFFF5252),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isDeletingAccount,
+                    onClick = { showDeleteAccountDialog = false }
+                ) {
+                    Text("Cancel", color = appColors.onBackground)
+                }
+            }
+        )
     }
 }
 

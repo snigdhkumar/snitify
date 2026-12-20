@@ -1,14 +1,15 @@
 {
-  "versionCode": 10,
-  "versionName": "10.0",
-  "apkSize": "4.81 MB",
+  "versionCode": 11,
+  "versionName": "11.0",
+  "apkSize": "8.09 MB",
   "downloadUrl": "https://github.com/snigdhkumar/snitify/releases/latest/download/snitify.apk",
   "forceUpdate": false,
   "releaseNotes": [
-    "Apple-style AGSL Liquid Glass UI on mini-player, dock pill & Now Playing",
-    "Native SystemUI animated jelly splash screen for instant launch",
-    "Redesigned illustrative onboarding with interactive stretchable jelly",
-    "Smooth jelly-physics bottom pill slider & auto-scrolling Pick up where you left",
-    "Voice search overlay & Light/Dark theme refinements"
+    "Sign in with Google to sync your library across devices",
+    "New Profile & Account screen with profile photo support",
+    "New Streaming Quality settings screen",
+    "Updated full-screen app icon",
+    "Smarter in-app update notifications",
+    "Smoother playback & bug fixes"
   ]
 }

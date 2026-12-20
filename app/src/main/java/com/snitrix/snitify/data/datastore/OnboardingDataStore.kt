@@ -66,23 +66,37 @@ class OnboardingDataStore(private val context: Context) {
         }
     }
 
+    suspend fun clearAllForSignOut() {
+        context.dataStore.edit { preferences ->
+            preferences.clear()
+            preferences[KEY_ONBOARDING_COMPLETED] = false
+        }
+    }
+
     suspend fun savePreferences(languages: Set<String>, artists: Set<String>) {
         context.dataStore.edit { preferences ->
             preferences[KEY_SELECTED_LANGUAGES] = languages
             preferences[KEY_SELECTED_ARTISTS] = artists
             preferences[KEY_ONBOARDING_COMPLETED] = true
         }
+        com.snitrix.snitify.data.db.DatabaseManager.enqueuePrefsSync()
     }
 
-    suspend fun updateLanguages(languages: Set<String>) {
+    suspend fun updateLanguages(languages: Set<String>, syncToCloud: Boolean = true) {
         context.dataStore.edit { preferences ->
             preferences[KEY_SELECTED_LANGUAGES] = languages
         }
+        if (syncToCloud) {
+            com.snitrix.snitify.data.db.DatabaseManager.enqueuePrefsSync()
+        }
     }
 
-    suspend fun updateArtists(artists: Set<String>) {
+    suspend fun updateArtists(artists: Set<String>, syncToCloud: Boolean = true) {
         context.dataStore.edit { preferences ->
             preferences[KEY_SELECTED_ARTISTS] = artists
+        }
+        if (syncToCloud) {
+            com.snitrix.snitify.data.db.DatabaseManager.enqueuePrefsSync()
         }
     }
 
@@ -115,6 +129,7 @@ class OnboardingDataStore(private val context: Context) {
             preferences[KEY_SELECTED_ARTISTS] = current
             preferences.remove(stringPreferencesKey("artist_img_${name.lowercase().trim()}"))
         }
+        com.snitrix.snitify.data.db.DatabaseManager.enqueuePrefsSync()
     }
 
     suspend fun removeLanguage(name: String) {
@@ -124,6 +139,7 @@ class OnboardingDataStore(private val context: Context) {
             preferences[KEY_SELECTED_LANGUAGES] = current
             preferences.remove(stringPreferencesKey("lang_img_${name.lowercase().trim()}"))
         }
+        com.snitrix.snitify.data.db.DatabaseManager.enqueuePrefsSync()
     }
 
     suspend fun restoreAllData(

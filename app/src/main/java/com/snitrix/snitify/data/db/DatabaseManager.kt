@@ -49,12 +49,40 @@ data class FollowedPodcast(
     val thumbnail: String
 )
 
+data class SyncOutboxEntry(
+    val entityType: String,
+    val entityId: String,
+    val op: String,
+    val payload: String?,
+    val updatedAt: Long
+)
+
 object DatabaseManager {
     private const val DATABASE_NAME = "metrolist.db"
-    private const val DATABASE_VERSION = 7
+    private const val DATABASE_VERSION = 8
 
     @Volatile private var dbHelper: DatabaseHelper? = null
     @Volatile private var isPrivateSessionActive: () -> Boolean = { false }
+    @Volatile var isSyncEnabled: () -> Boolean = { false }
+    @Volatile var onSyncMutationListener: (() -> Unit)? = null
+    @Volatile private var isApplyingRemoteSync: Boolean = false
+
+    private fun recordSyncOp(entityType: String, entityId: String, op: String, payload: String? = null) {
+        if (dbHelper == null || isApplyingRemoteSync || !isSyncEnabled()) return
+        try {
+            val values = ContentValues().apply {
+                put("entity_type", entityType)
+                put("entity_id", entityId)
+                put("op", op)
+                put("payload", payload)
+                put("updated_at", System.currentTimeMillis())
+            }
+            db.insertWithOnConflict("sync_outbox", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            onSyncMutationListener?.invoke()
+        } catch (e: Exception) {
+            timber.log.Timber.w(e, "Failed to enqueue sync op $entityType/$entityId")
+        }
+    }
 
     @Synchronized
     fun init(context: Context) {
@@ -91,6 +119,7 @@ object DatabaseManager {
         db.insertWithOnConflict("recently_played", null, values, SQLiteDatabase.CONFLICT_REPLACE)
         // Prune to top 20
         db.execSQL("DELETE FROM recently_played WHERE id NOT IN (SELECT id FROM recently_played ORDER BY played_at DESC LIMIT 20)")
+        recordSyncOp("recent", song.id, "upsert")
     }
 
     fun removeRecentlyPlayed(songId: String) {
@@ -223,11 +252,17 @@ object DatabaseManager {
     // ─── Playlists ────────────────────────────────────────────────────────────
 
     fun createPlaylist(name: String, logoPath: String?): Long {
+        val remoteId = java.util.UUID.randomUUID().toString()
         val values = ContentValues().apply {
             put("name", name)
             put("logo_path", logoPath)
+            put("remote_id", remoteId)
         }
-        return db.insert("playlists", null, values)
+        val id = db.insert("playlists", null, values)
+        if (id > 0L) {
+            recordSyncOp("playlist", remoteId, "upsert")
+        }
+        return id
     }
 
     fun getAllPlaylists(): List<Playlist> {
@@ -247,8 +282,12 @@ object DatabaseManager {
     }
 
     fun deletePlaylist(playlistId: Long) {
+        val remoteId = getPlaylistRemoteId(playlistId)
         db.delete("playlists", "id = ?", arrayOf(playlistId.toString()))
         db.delete("playlist_songs", "playlist_id = ?", arrayOf(playlistId.toString()))
+        if (!remoteId.isNullOrBlank()) {
+            recordSyncOp("playlist", remoteId, "delete")
+        }
     }
 
     fun updatePlaylist(id: Long, name: String, logoPath: String?) {
@@ -257,6 +296,10 @@ object DatabaseManager {
             put("logo_path", logoPath)
         }
         db.update("playlists", values, "id = ?", arrayOf(id.toString()))
+        val remoteId = getOrCreatePlaylistRemoteId(id)
+        if (!remoteId.isNullOrBlank()) {
+            recordSyncOp("playlist", remoteId, "upsert")
+        }
     }
 
     fun playlistExists(name: String, excludeId: Long? = null): Boolean {
@@ -282,11 +325,19 @@ object DatabaseManager {
             put("cover_url", coverUrl)
         }
         db.insertWithOnConflict("playlist_songs", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        val remoteId = getOrCreatePlaylistRemoteId(playlistId)
+        if (!remoteId.isNullOrBlank()) {
+            recordSyncOp("playlist_song", "$remoteId::$songId", "upsert")
+        }
     }
 
     fun removeSongFromPlaylist(playlistId: Long, songId: String) {
         db.delete("playlist_songs", "playlist_id = ? AND song_id = ?",
             arrayOf(playlistId.toString(), songId))
+        val remoteId = getPlaylistRemoteId(playlistId)
+        if (!remoteId.isNullOrBlank()) {
+            recordSyncOp("playlist_song", "$remoteId::$songId", "delete")
+        }
     }
 
     fun getPlaylistSongs(playlistId: Long): List<Song> {
@@ -330,6 +381,7 @@ object DatabaseManager {
             put("cover_url", coverUrl)
         }
         db.insertWithOnConflict("favorites", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        recordSyncOp("favorite", id, "upsert")
     }
 
     fun updateFavoriteCover(oldId: String, newId: String, newCoverUrl: String) {
@@ -360,6 +412,7 @@ object DatabaseManager {
         } finally {
             db.endTransaction()
         }
+        songs.forEach { recordSyncOp("favorite", it.id, "upsert") }
     }
 
     fun addPlaylistSongsBatch(playlistId: Long, songs: List<Song>) {
@@ -382,10 +435,15 @@ object DatabaseManager {
         } finally {
             db.endTransaction()
         }
+        val remoteId = getOrCreatePlaylistRemoteId(playlistId)
+        if (!remoteId.isNullOrBlank()) {
+            songs.forEach { recordSyncOp("playlist_song", "$remoteId::${it.id}", "upsert") }
+        }
     }
 
     fun removeFavorite(id: String) {
         db.delete("favorites", "id = ?", arrayOf(id))
+        recordSyncOp("favorite", id, "delete")
     }
 
     fun isFavorite(id: String): Boolean {
@@ -555,7 +613,20 @@ object DatabaseManager {
                 CREATE TABLE playlists (
                     id        INTEGER PRIMARY KEY AUTOINCREMENT,
                     name      TEXT NOT NULL,
-                    logo_path TEXT
+                    logo_path TEXT,
+                    remote_id TEXT
+                )
+            """.trimIndent())
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_playlists_remote_id ON playlists(remote_id) WHERE remote_id IS NOT NULL")
+
+            db.execSQL("""
+                CREATE TABLE IF NOT EXISTS sync_outbox (
+                    entity_type TEXT NOT NULL,
+                    entity_id   TEXT NOT NULL,
+                    op          TEXT NOT NULL,
+                    payload     TEXT,
+                    updated_at  INTEGER NOT NULL,
+                    PRIMARY KEY (entity_type, entity_id)
                 )
             """.trimIndent())
 
@@ -697,6 +768,20 @@ object DatabaseManager {
                     )
                 """.trimIndent())
             }
+            if (oldVersion < 8) {
+                runCatching { db.execSQL("ALTER TABLE playlists ADD COLUMN remote_id TEXT") }
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_playlists_remote_id ON playlists(remote_id) WHERE remote_id IS NOT NULL")
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS sync_outbox (
+                        entity_type TEXT NOT NULL,
+                        entity_id   TEXT NOT NULL,
+                        op          TEXT NOT NULL,
+                        payload     TEXT,
+                        updated_at  INTEGER NOT NULL,
+                        PRIMARY KEY (entity_type, entity_id)
+                    )
+                """.trimIndent())
+            }
         }
     }
 
@@ -731,6 +816,7 @@ object DatabaseManager {
         var totalMs = 0L
         var playCount = 0
         val artistAgg = mutableMapOf<String, Triple<Int, Long, String>>()
+        val artistDisplayNames = mutableMapOf<String, String>()
 
         val cursor = db.query(
             "listening_log",
@@ -743,29 +829,40 @@ object DatabaseManager {
         )
         if (cursor.moveToFirst()) {
             do {
-                val rawArtist = cursor.getString(0) ?: "Unknown Artist"
+                val rawArtist = cursor.getString(0)?.trim().orEmpty()
                 val primaryArtist = rawArtist.split(",", "&").firstOrNull()?.trim().orEmpty()
-                    .ifBlank { "Unknown Artist" }
                 val thumb = cursor.getString(1) ?: ""
-                val ms = cursor.getLong(2)
+                val ms = cursor.getLong(2).coerceAtLeast(0L)
                 totalMs += ms
                 playCount += 1
-                val existing = artistAgg[primaryArtist]
+
+                if (primaryArtist.isBlank() ||
+                    primaryArtist.equals("Unknown", ignoreCase = true) ||
+                    primaryArtist.equals("Unknown Artist", ignoreCase = true)
+                ) {
+                    continue
+                }
+
+                val key = primaryArtist.lowercase()
+                artistDisplayNames.putIfAbsent(key, primaryArtist)
+                val existing = artistAgg[key]
                 val nextCount = (existing?.first ?: 0) + 1
                 val nextMs = (existing?.second ?: 0L) + ms
                 val nextThumb = existing?.third?.takeIf { it.isNotBlank() } ?: thumb
-                artistAgg[primaryArtist] = Triple(nextCount, nextMs, nextThumb)
+                artistAgg[key] = Triple(nextCount, nextMs, nextThumb)
             } while (cursor.moveToNext())
         }
         cursor.close()
 
         val topArtists = artistAgg.entries
-            .sortedWith(compareByDescending<Map.Entry<String, Triple<Int, Long, String>>> { it.value.first }
-                .thenByDescending { it.value.second })
+            .sortedWith(
+                compareByDescending<Map.Entry<String, Triple<Int, Long, String>>> { it.value.second }
+                    .thenByDescending { it.value.first }
+            )
             .take(8)
-            .map { (artist, stats) ->
+            .map { (key, stats) ->
                 TopArtistStat(
-                    artist = artist,
+                    artist = artistDisplayNames[key] ?: key,
                     thumbnail = stats.third,
                     playCount = stats.first,
                     totalMs = stats.second
@@ -866,11 +963,13 @@ object DatabaseManager {
             put("followed_at", System.currentTimeMillis())
         }
         db.insertWithOnConflict("followed_podcasts", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        recordSyncOp("podcast", podcastId, "upsert")
     }
 
     fun unfollowPodcast(podcastId: String) {
         if (dbHelper == null) return
         db.delete("followed_podcasts", "podcast_id = ?", arrayOf(podcastId))
+        recordSyncOp("podcast", podcastId, "delete")
     }
 
     fun isPodcastFollowed(podcastId: String): Boolean {
@@ -902,5 +1001,278 @@ object DatabaseManager {
         }
         cursor.close()
         return list
+    }
+
+    // ─── Cloud Sync Helpers (v8) ──────────────────────────────────────────────
+
+    fun getPlaylistRemoteId(localId: Long): String? {
+        if (dbHelper == null) return null
+        return runCatching {
+            db.query("playlists", arrayOf("remote_id"), "id = ?", arrayOf(localId.toString()), null, null, null).use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull()
+    }
+
+    fun getOrCreatePlaylistRemoteId(localId: Long): String? {
+        if (dbHelper == null) return null
+        getPlaylistRemoteId(localId)?.takeIf { it.isNotBlank() }?.let { return it }
+        val newUuid = java.util.UUID.randomUUID().toString()
+        val values = ContentValues().apply { put("remote_id", newUuid) }
+        val updated = runCatching { db.update("playlists", values, "id = ?", arrayOf(localId.toString())) }.getOrDefault(0)
+        return if (updated > 0) newUuid else null
+    }
+
+    fun getLocalPlaylistIdByRemoteId(remoteId: String): Long? {
+        if (dbHelper == null) return null
+        return runCatching {
+            db.query("playlists", arrayOf("id"), "remote_id = ?", arrayOf(remoteId), null, null, null).use { c ->
+                if (c.moveToFirst()) c.getLong(0) else null
+            }
+        }.getOrNull()
+    }
+
+    fun getFavoriteById(songId: String): Song? {
+        if (dbHelper == null) return null
+        return db.query("favorites", null, "id = ?", arrayOf(songId), null, null, null).use { c ->
+            if (c.moveToFirst()) {
+                Song(
+                    id = c.getString(c.getColumnIndexOrThrow("id")),
+                    title = c.getString(c.getColumnIndexOrThrow("title")),
+                    artist = c.getString(c.getColumnIndexOrThrow("artist")),
+                    album = c.getString(c.getColumnIndexOrThrow("album")),
+                    duration = c.getInt(c.getColumnIndexOrThrow("duration")),
+                    coverUrl = c.getString(c.getColumnIndexOrThrow("cover_url"))
+                )
+            } else null
+        }
+    }
+
+    fun getPlaylistSongForSync(playlistLocalId: Long, songId: String): Song? {
+        if (dbHelper == null) return null
+        return db.query(
+            "playlist_songs", null, "playlist_id = ? AND song_id = ?",
+            arrayOf(playlistLocalId.toString(), songId), null, null, null
+        ).use { c ->
+            if (c.moveToFirst()) {
+                Song(
+                    id = c.getString(c.getColumnIndexOrThrow("song_id")),
+                    title = c.getString(c.getColumnIndexOrThrow("title")),
+                    artist = c.getString(c.getColumnIndexOrThrow("artist")),
+                    album = c.getString(c.getColumnIndexOrThrow("album")),
+                    duration = c.getInt(c.getColumnIndexOrThrow("duration")),
+                    coverUrl = c.getString(c.getColumnIndexOrThrow("cover_url"))
+                )
+            } else null
+        }
+    }
+
+    fun getPlaylistForSync(remoteId: String): Triple<String, String, String?>? {
+        if (dbHelper == null) return null
+        return db.query("playlists", arrayOf("remote_id", "name", "logo_path"), "remote_id = ?", arrayOf(remoteId), null, null, null).use { c ->
+            if (c.moveToFirst()) Triple(c.getString(0), c.getString(1), c.getString(2)) else null
+        }
+    }
+
+    fun getFollowedPodcastById(podcastId: String): FollowedPodcast? {
+        if (dbHelper == null) return null
+        return db.query("followed_podcasts", null, "podcast_id = ?", arrayOf(podcastId), null, null, null).use { c ->
+            if (c.moveToFirst()) {
+                FollowedPodcast(
+                    id = c.getString(c.getColumnIndexOrThrow("podcast_id")),
+                    title = c.getString(c.getColumnIndexOrThrow("title")),
+                    author = c.getString(c.getColumnIndexOrThrow("author")),
+                    thumbnail = c.getString(c.getColumnIndexOrThrow("thumbnail"))
+                )
+            } else null
+        }
+    }
+
+    fun getRecentlyPlayedForSync(): List<Pair<Song, Long>> {
+        val list = mutableListOf<Pair<Song, Long>>()
+        if (dbHelper == null) return list
+        db.query("recently_played", null, null, null, null, null, "played_at DESC", "20").use { c ->
+            while (c.moveToNext()) {
+                val song = Song(
+                    id = c.getString(c.getColumnIndexOrThrow("id")),
+                    title = c.getString(c.getColumnIndexOrThrow("title")),
+                    artist = c.getString(c.getColumnIndexOrThrow("artist")),
+                    album = c.getString(c.getColumnIndexOrThrow("album")),
+                    duration = c.getInt(c.getColumnIndexOrThrow("duration")),
+                    coverUrl = c.getString(c.getColumnIndexOrThrow("cover_url"))
+                )
+                list.add(song to c.getLong(c.getColumnIndexOrThrow("played_at")))
+            }
+        }
+        return list
+    }
+
+    fun enqueueAllLocalForSync() {
+        if (dbHelper == null) return
+        val now = System.currentTimeMillis()
+        db.beginTransaction()
+        try {
+            fun putOp(type: String, id: String) {
+                val v = ContentValues().apply {
+                    put("entity_type", type)
+                    put("entity_id", id)
+                    put("op", "upsert")
+                    put("updated_at", now)
+                }
+                db.insertWithOnConflict("sync_outbox", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            putOp("profile", "singleton")
+            putOp("prefs", "singleton")
+
+            db.query("favorites", arrayOf("id"), null, null, null, null, null).use { c ->
+                while (c.moveToNext()) putOp("favorite", c.getString(0))
+            }
+            val plPairs = mutableListOf<Pair<Long, String>>()
+            db.query("playlists", arrayOf("id", "remote_id"), null, null, null, null, null).use { c ->
+                while (c.moveToNext()) {
+                    val localId = c.getLong(0)
+                    val remoteId = c.getString(1)?.takeIf { it.isNotBlank() } ?: java.util.UUID.randomUUID().toString().also { uuid ->
+                        val pv = ContentValues().apply { put("remote_id", uuid) }
+                        db.update("playlists", pv, "id = ?", arrayOf(localId.toString()))
+                    }
+                    plPairs.add(localId to remoteId)
+                    putOp("playlist", remoteId)
+                }
+            }
+            plPairs.forEach { (localId, remoteId) ->
+                db.query("playlist_songs", arrayOf("song_id"), "playlist_id = ?", arrayOf(localId.toString()), null, null, null).use { c ->
+                    while (c.moveToNext()) putOp("playlist_song", "$remoteId::${c.getString(0)}")
+                }
+            }
+            db.query("followed_podcasts", arrayOf("podcast_id"), null, null, null, null, null).use { c ->
+                while (c.moveToNext()) putOp("podcast", c.getString(0))
+            }
+            db.query("recently_played", arrayOf("id"), null, null, null, null, "played_at DESC", "20").use { c ->
+                while (c.moveToNext()) putOp("recent", c.getString(0))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun getSyncOutboxEntries(limit: Int = 200): List<SyncOutboxEntry> {
+        val list = mutableListOf<SyncOutboxEntry>()
+        if (dbHelper == null) return list
+        db.query("sync_outbox", null, null, null, null, null, "updated_at ASC", limit.toString()).use { c ->
+            while (c.moveToNext()) {
+                list.add(
+                    SyncOutboxEntry(
+                        entityType = c.getString(c.getColumnIndexOrThrow("entity_type")),
+                        entityId = c.getString(c.getColumnIndexOrThrow("entity_id")),
+                        op = c.getString(c.getColumnIndexOrThrow("op")),
+                        payload = c.getString(c.getColumnIndexOrThrow("payload")),
+                        updatedAt = c.getLong(c.getColumnIndexOrThrow("updated_at"))
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    fun deleteOutboxEntries(entries: List<SyncOutboxEntry>) {
+        if (dbHelper == null || entries.isEmpty()) return
+        db.beginTransaction()
+        try {
+            entries.forEach { e ->
+                db.delete(
+                    "sync_outbox",
+                    "entity_type = ? AND entity_id = ? AND updated_at <= ?",
+                    arrayOf(e.entityType, e.entityId, e.updatedAt.toString())
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun clearSyncOutbox() {
+        if (dbHelper == null) return
+        runCatching { db.delete("sync_outbox", null, null) }
+    }
+
+    fun enqueueProfileSync() = recordSyncOp("profile", "singleton", "upsert")
+    fun enqueuePrefsSync() = recordSyncOp("prefs", "singleton", "upsert")
+
+    fun runRemoteSyncTransaction(block: (SQLiteDatabase) -> Unit) {
+        if (dbHelper == null) return
+        isApplyingRemoteSync = true
+        db.beginTransaction()
+        try {
+            block(db)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+            isApplyingRemoteSync = false
+        }
+    }
+
+    /**
+     * During first guest -> existing account sign-in, if a local guest playlist
+     * matches a cloud playlist's name (case-insensitive), adopt the cloud UUID so
+     * both merge into a single playlist instead of creating duplicates.
+     */
+    fun remapLocalPlaylistRemoteIdByName(name: String, targetRemoteId: String): Boolean {
+        if (dbHelper == null || name.isBlank() || targetRemoteId.isBlank()) return false
+        val normalized = name.trim().lowercase()
+        var remapped = false
+        db.beginTransaction()
+        try {
+            // Skip if targetRemoteId is already bound to a local playlist
+            val alreadyBound = db.query(
+                "playlists", arrayOf("id"), "remote_id = ?", arrayOf(targetRemoteId), null, null, null
+            ).use { it.moveToFirst() }
+            if (alreadyBound) {
+                db.setTransactionSuccessful()
+                return false
+            }
+
+            val matchId = db.query(
+                "playlists", arrayOf("id", "name"), null, null, null, null, null
+            ).use { c ->
+                var found: Long? = null
+                while (c.moveToNext()) {
+                    if (c.getString(1)?.trim()?.lowercase() == normalized) {
+                        found = c.getLong(0)
+                        break
+                    }
+                }
+                found
+            }
+            if (matchId != null) {
+                val cv = ContentValues().apply { put("remote_id", targetRemoteId) }
+                db.update("playlists", cv, "id = ?", arrayOf(matchId.toString()))
+                remapped = true
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return remapped
+    }
+
+    fun clearSyncedUserLibraryData() {
+        if (dbHelper == null) return
+        db.beginTransaction()
+        try {
+            db.delete("favorites", null, null)
+            db.delete("playlist_songs", null, null)
+            db.delete("playlists", null, null)
+            db.delete("followed_podcasts", null, null)
+            db.delete("recently_played", null, null)
+            db.delete("listening_log", null, null)
+            db.delete("search_history", null, null)
+            db.delete("episode_progress", null, null)
+            db.delete("sync_outbox", null, null)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 }

@@ -154,6 +154,9 @@ class OnboardingViewModel(context: Context) : ViewModel() {
     init {
         viewModelScope.launch {
             dataStore.isOnboardingCompleted.collect { completed ->
+                if (!completed && _isOnboardingFinished.value == true) {
+                    _currentStep.value = 0
+                }
                 _isOnboardingFinished.value = completed
             }
         }
@@ -526,6 +529,48 @@ class OnboardingViewModel(context: Context) : ViewModel() {
         }
     }
 
+    fun goToStep(step: Int) {
+        if (step in 0..4) {
+            _currentStep.value = step
+        }
+    }
+
+    /**
+     * Reads fresh synced DataStore values directly (avoiding stale Compose collectAsState())
+     * so returning Google users skip UserProfileStep, LanguageStep, and ArtistStep cleanly.
+     */
+    fun resolvePostGoogleSignIn(onFinishImmediately: () -> Unit) {
+        viewModelScope.launch {
+            val langs = runCatching {
+                var value: Set<String> = emptySet()
+                dataStore.selectedLanguages.collect { v ->
+                    value = v
+                    throw CancellationException("Read complete")
+                }
+                value
+            }.getOrDefault(_selectedLanguages.value)
+
+            val artists = runCatching {
+                var value: Set<String> = emptySet()
+                dataStore.selectedArtists.collect { v ->
+                    value = v
+                    throw CancellationException("Read complete")
+                }
+                value
+            }.getOrDefault(_selectedArtists.value)
+
+            if (langs.isNotEmpty() || artists.isNotEmpty()) {
+                _selectedLanguages.value = langs
+                _selectedArtists.value = artists
+                finishOnboarding()
+                onFinishImmediately()
+            } else {
+                // Brand-new Google account: skip "What's your name?" since Google name is set
+                goToStep(2)
+            }
+        }
+    }
+
     fun nextStep() {
         val step = _currentStep.value
         if (step == 2 && _selectedLanguages.value.isEmpty()) {
@@ -565,6 +610,10 @@ class OnboardingViewModel(context: Context) : ViewModel() {
 
     fun previousStep() {
         val step = _currentStep.value
+        if (step == 2 && com.snitrix.snitify.data.sync.CloudSyncProvider.isSignedIn()) {
+            _currentStep.value = 0
+            return
+        }
         if (step > 0) {
             _currentStep.value = step - 1
         }

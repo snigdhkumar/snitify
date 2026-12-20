@@ -25,6 +25,7 @@ fun OnboardingScreen(
 ) {
     val currentStep by viewModel.currentStep.collectAsState()
     val selectedLanguages by viewModel.selectedLanguages.collectAsState()
+    val selectedArtists by viewModel.selectedArtists.collectAsState()
     val appColors = LocalAppThemeColors.current
 
     val handleSkip = {
@@ -55,6 +56,9 @@ fun OnboardingScreen(
         when (step) {
             0 -> WelcomeStep(
                 onGetStartedClick = { viewModel.nextStep() },
+                onGoogleSignedIn = {
+                    viewModel.resolvePostGoogleSignIn(onOnboardingFinished)
+                },
                 onSkipClick = null
             )
             1 -> UserProfileStep(
